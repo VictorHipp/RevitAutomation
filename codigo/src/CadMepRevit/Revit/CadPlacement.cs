@@ -16,6 +16,32 @@ namespace CadMepRevit.Revit;
 /// </summary>
 public static class CadPlacement
 {
+    /// <summary>
+    /// Archivos DWG/DXF VINCULADOS en el proyecto que existen en disco (sin repetir), con los seleccionados por el usuario
+    /// primero. Sirve para abrir el cuadro de elegir plano ya en el archivo que se vinculó con Insertar › Vincular CAD.
+    /// Si algo no se puede leer se omite: es solo una ayuda.
+    /// </summary>
+    public static List<(string Path, bool Selected)> LinkedCadFiles(Document doc, ICollection<ElementId> selection)
+    {
+        var files = new List<(string Path, bool Selected)>();
+        try
+        {
+            foreach (var ii in new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>()
+                         .Where(ii => ii.IsLinked).OrderByDescending(ii => selection.Contains(ii.Id)))
+            {
+                var typeId = ii.GetTypeId();
+                if (!ExternalFileUtils.IsExternalFileReference(doc, typeId)) continue;
+                string path = ModelPathUtils.ConvertModelPathToUserVisiblePath(
+                    ExternalFileUtils.GetExternalFileReference(doc, typeId).GetAbsolutePath());
+                if (Path.GetExtension(path).ToUpperInvariant() is not (".DWG" or ".DXF") || !File.Exists(path)) continue;
+                if (files.Any(f => string.Equals(f.Path, path, StringComparison.OrdinalIgnoreCase))) continue;
+                files.Add((path, selection.Contains(ii.Id)));
+            }
+        }
+        catch { /* solo es una ayuda para el cuadro de elegir plano */ }
+        return files;
+    }
+
     private static double Ft(double mm) => UnitUtils.ConvertToInternalUnits(mm, UnitTypeId.Millimeters);
     private static double M(double ft) => UnitUtils.ConvertFromInternalUnits(ft, UnitTypeId.Meters);
 

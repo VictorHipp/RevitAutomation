@@ -81,14 +81,24 @@ public class ModelFromCadCommand : IExternalCommand
 
         var owner = new RevitWindow(uiapp.MainWindowHandle);
 
-        // ---- Plano
+        // ---- Plano. Si el CAD ya está vinculado (Insertar › Vincular CAD), el cuadro se abre en él: el seleccionado en la
+        //      vista o, si solo hay uno vinculado, ese; con varios, en la carpeta del primero (el usuario elige).
         string path;
+        var linkedCad = CadPlacement.LinkedCadFiles(doc, uidoc.Selection.GetElementIds());
+        string? suggested = linkedCad.Where(f => f.Selected).Select(f => f.Path).FirstOrDefault() ??
+                            (linkedCad.Count == 1 ? linkedCad[0].Path : null);
+        // Sin ruta no se llama a GetDirectoryName: en .NET Framework 4.8 (Revit 2023/2024) falla con una cadena vacía.
+        string? linkedFolder = (suggested ?? linkedCad.Select(f => f.Path).FirstOrDefault()) is { Length: > 0 } any
+            ? Path.GetDirectoryName(any) : null;
         using (var dlg = new OpenFileDialog
                {
-                   Title = $"CAD-REV · {Title}: elija el plano (DWG o DXF)",
+                   Title = $"CAD-REV · {Title}: elija el plano (DWG o DXF)" +
+                           (suggested != null ? $" — vinculado: {Path.GetFileName(suggested)}" :
+                            linkedCad.Count > 1 ? $" — hay {linkedCad.Count} CAD vinculados: elija el que quiere modelar" : ""),
                    Filter = "Planos CAD (*.dwg;*.dxf)|*.dwg;*.dxf|AutoCAD DWG (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf",
                    CheckFileExists = true,
-                   InitialDirectory = _lastFolder ?? ""
+                   InitialDirectory = linkedFolder ?? _lastFolder ?? "",
+                   FileName = suggested != null ? Path.GetFileName(suggested) : ""
                })
         {
             if (dlg.ShowDialog(owner) != DialogResult.OK) return Result.Cancelled;

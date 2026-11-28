@@ -13,7 +13,7 @@ The short end-user guide that ships with the add-in is [`codigo/docs/Guia_CadMep
 ## 3.2 Running a CAD-REV button
 
 1. Click the button for the building service (RevitAutomation › CAD-REV › …).
-2. Choose the `.dwg` or `.dxf` file.
+2. Choose the `.dwg` or `.dxf` file. If you already linked it with Insert › Link CAD, the dialog opens on it: on the linked CAD **selected** in the view or, if only one is linked, on that one; with several, in their folder. Always choose **the same file** you linked: everything is placed over the link even if it was moved or rotated (`Posición` line in the report).
 3. Only for Tuberías, Conductos and Bandejas: optionally choose the **DWF of the same drawing** (Cancel if you have none). Its texts are merged with the DWG's to read written sizes. Only model-space DWF 6 (not DWFx).
 4. If the project has several levels, choose the **level**. This is the only question.
 5. At the end a report is shown and the created elements stay selected. **Ctrl+Z** undoes the whole run.
