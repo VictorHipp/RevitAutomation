@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 400 superadas, 0 fallidas (28-11-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 412 superadas, 0 fallidas (28-11-2026) | Fuera de Revit |
+| CAD-REV › Tuberías con planos sintéticos (`samples`, `ejemplos/codos/codos_dificiles.dxf`): codos, tes, reducción, pendiente 2 %, esquina de 135° en dos codos, quiebro de 3° sin codo, diagnóstico del informe | 13 de 13 codos creados, 0 fallidos | Dentro de Revit 2027.4 (28-11-2026) |
 | Bajante en mitad de un tubo: ahora forma su te (antes quedaba «no admitida») | Comparación de planes: solo cambia esa unión, 0 cambios geométricos | Fuera de Revit (28-11-2026) |
 | Pruebas de las herramientas (etiquetado, aislamiento, planos, región, PDF, salas, patinillo, llaves) | Todas superadas (≈ 830 comprobaciones de lógica en total con el motor) | Fuera de Revit |
 | Instalador en una carpeta de prueba (`/destino:`) | Instala las versiones, quita los complementos antiguos y respeta los ajenos | Fuera de Revit |
