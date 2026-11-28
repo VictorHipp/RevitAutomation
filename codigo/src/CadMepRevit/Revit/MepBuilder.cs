@@ -153,6 +153,10 @@ public sealed class BuildReport
     public int FittingsDeletedOnCommit, FittingsLoose;
     /// <summary>Motivos de las uniones no creadas y cuántas veces se repite cada uno.</summary>
     public Dictionary<string, int> FittingFailureReasons { get; } = new();
+    /// <summary>Dirección de cada tubería y conducto al crearlo (antes de las piezas), para ver si Revit lo invierte al encajarlas.</summary>
+    public Dictionary<ElementId, XYZ> CurveDirections { get; } = new();
+    /// <summary>Tramos que Revit borró, dejó sin longitud o invirtió al poner las piezas de sus extremos (no caben).</summary>
+    public List<string> CurvesBrokenByFittings { get; } = new();
     /// <summary>Bloques colocados como familia o como marcador.</summary>
     public List<(CadBlockRef Block, ElementId Id, BlockAction Done)> BlocksPlaced { get; } = new();
     /// <summary>Bloques que no se pudieron colocar.</summary>
@@ -331,6 +335,8 @@ public static partial class MepBuilder
                     plan.SegmentSizes.TryGetValue(seg.Index, out var fromPlan) ? fromPlan : null,
                     plan.UsesPipeNetwork && lp.Kind == MepKind.Tuberia);
                 curves[seg.Index] = curve;
+                if (lp.Kind is MepKind.Tuberia or MepKind.Conducto && (b - a).GetLength() > 1e-9)
+                    report.CurveDirections[curve.Id] = (b - a).Normalize();
                 report.CreatedIds.Add(curve.Id);
                 report.Created[lp.Kind] = report.Created.GetValueOrDefault(lp.Kind) + 1;
                 report.CurvesCreated.Add((curve.Id, seg.Index, seg.Layer, lp.Kind));

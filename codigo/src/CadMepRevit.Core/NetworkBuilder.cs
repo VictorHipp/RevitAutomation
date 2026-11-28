@@ -58,6 +58,10 @@ public sealed class NetworkResult
     public int MergedOverlaps { get; internal set; }
     /// <summary>Curvas (codos dibujados como arco) sustituidas por una esquina.</summary>
     public int FilletsCollapsed { get; internal set; }
+    /// <summary>Esquinas de más de 90° hechas con dos codos y un tramo corto entre ellos (<see cref="NetworkBuilder.MaxSingleElbowDeg"/>).</summary>
+    public int SharpTurnsSplit { get; internal set; }
+    /// <summary>Quiebros de menos de <see cref="ElbowRisks.NearlyStraightDeg"/> que se unen directamente, sin codo.</summary>
+    public int NearlyStraightJoined => Junctions.Count(j => j.Kind == JunctionKind.EnLinea && j.Note == NetworkBuilder.NearlyStraightNote);
     public int MergedCollinear { get; internal set; }
     /// <summary>Trozos coincidentes de distinto ancho (el mismo tramo leído dos veces) reducidos a uno.</summary>
     public int CoaxialResolved { get; internal set; }
@@ -209,8 +213,18 @@ public static class NetworkBuilder
                 result.Junctions.Add(cluster);
             }
         }
+        // Al final, las esquinas de más de 90° pasan a dos codos (Revit no hace un codo de más de 90°).
+        NetworkResult Finish()
+        {
+            int split = SplitSharpTurns(result, s);
+            if (split == 0) return result;
+            result.SharpTurnsSplit += split;
+            for (int i = 0; i < result.Segments.Count; i++) result.Segments[i].Index = i;
+            BuildJunctions();
+            return result;
+        }
         BuildJunctions();
-        if (s.GapScale <= 0 || s.GapLayers is null || result.Segments.Count == 0) return result;
+        if (s.GapScale <= 0 || s.GapLayers is null || result.Segments.Count == 0) return Finish();
         var validate = s.PrepareGapValidation?.Invoke(result);
         var groups = result.Segments.GroupBy(x => x.Layer, StringComparer.OrdinalIgnoreCase).ToList();
         result.Segments.Clear();
@@ -224,8 +238,54 @@ public static class NetworkBuilder
         }
         for (int i = 0; i < result.Segments.Count; i++) result.Segments[i].Index = i;
         BuildJunctions();
-        return result;
+        return Finish();
     }
+
+    /// <summary>Giro máximo (grados) de un solo codo: con las familias genéricas Revit no hace codos de más de 90°.</summary>
+    public const double MaxSingleElbowDeg = 90.5;
+    /// <summary>Por encima de este giro (casi una vuelta atrás, suele ser un dibujo superpuesto) la esquina no se parte.</summary>
+    public const double MaxSplitTurnDeg = 170;
+    /// <summary>Distancia mínima (mm) entre los dos codos de una esquina partida; nunca menos de 3 × el ancho.</summary>
+    public const double SplitTurnMinMm = 300;
+
+    /// <summary>
+    /// Una esquina de dos tramos que gira más de 90° se hace con DOS codos iguales (la mitad del giro cada uno) y un tramo
+    /// corto entre ellos: los dos tramos se recortan la misma distancia desde la esquina y se unen con un tramo nuevo de al
+    /// menos <see cref="SplitTurnMinMm"/> y 3 × el ancho. Si algún tramo no es lo bastante largo, la esquina se deja como
+    /// estaba (Revit no creará ese codo y el informe dirá por qué). No se aplica a las capas con espesor (muros).
+    /// </summary>
+    private static int SplitSharpTurns(NetworkResult result, Settings s)
+    {
+        int split = 0;
+        foreach (var joint in result.Junctions.Where(j => j.Kind == JunctionKind.Codo && j.Ends.Count == 2).ToList())
+        {
+            if (s.ThicknessLayers?.Contains(joint.Layer, StringComparer.OrdinalIgnoreCase) == true) continue;
+            double turn = BendAngleDeg(joint, result);
+            if (!(turn > MaxSingleElbowDeg && turn < MaxSplitTurnDeg)) continue;
+            var (ia, aStart) = joint.Ends[0];
+            var (ib, bStart) = joint.Ends[1];
+            var a = result.Segments[ia];
+            var b = result.Segments[ib];
+            if (a.Length <= 0 || b.Length <= 0) continue;
+            double width = a.WidthMm ?? b.WidthMm ??
+                (s.GapLayers is { } layers && layers.TryGetValue(joint.Layer, out var g) && g.WidthMm > 0 ? g.WidthMm : PlanDefaults.PipeDiameterMm);
+            double between = Math.Max(SplitTurnMinMm, ElbowRisks.LegDiameterFactor * width);
+            double opening = (180 - turn) * Math.PI / 180;          // ángulo que forman los dos tramos en la esquina
+            double cut = between / (2 * Math.Sin(opening / 2));
+            if (a.Length < cut + s.MinLengthMm || b.Length < cut + s.MinLengthMm) continue;
+            P3 newA = (aStart ? a.Start : a.End) + OutDir(a, aStart) * cut;
+            P3 newB = (bStart ? b.Start : b.End) + OutDir(b, bStart) * cut;
+            if (aStart) a.Start = newA; else a.End = newA;
+            if (bStart) b.Start = newB; else b.End = newB;
+            result.Segments.Add(new NetSegment { Layer = a.Layer, Start = newA, End = newB, WidthMm = SameWidth(a, b) ? a.WidthMm : null });
+            split++;
+        }
+        return split;
+    }
+
+    /// <summary>Nota de los quiebros casi rectos que se unen sin codo (ver <see cref="Classify"/>).</summary>
+    public const string NearlyStraightNote = "Quiebro casi recto: se unen directamente, sin codo (Revit no tiene codo tan pequeño).";
+    private static readonly double NearlyStraightCos = Math.Cos(ElbowRisks.NearlyStraightDeg * Math.PI / 180);
 
     private static P3 Convert(P3 p, Settings s)
     {
@@ -710,6 +770,10 @@ public static class NetworkBuilder
                 // poco el eje), no un codo de pocos grados.
                 if (dot <= -NearStraightCos && dot > -cosTol && !SameWidth(segs[ends[0].Segment], segs[ends[1].Segment]))
                 { j.Kind = JunctionKind.Transicion; j.Ordered = ends.ToList(); }
+                // Quiebro de menos de 5° del mismo ancho (una línea algo torcida en el CAD): Revit rechaza un codo tan pequeño
+                // («the angle between them is too small»), así que se unen directamente, sin pieza.
+                else if (dot > -cosTol && dot <= -NearlyStraightCos && SameWidth(segs[ends[0].Segment], segs[ends[1].Segment]))
+                { j.Kind = JunctionKind.EnLinea; j.Ordered = ends.ToList(); j.Note = NearlyStraightNote; }
                 else if (dot > -cosTol && dot < cosTol) { j.Kind = JunctionKind.Codo; j.Ordered = ends.ToList(); }
                 else if (dot <= -cosTol && !SameWidth(segs[ends[0].Segment], segs[ends[1].Segment]))
                 { j.Kind = JunctionKind.Transicion; j.Ordered = ends.ToList(); }
