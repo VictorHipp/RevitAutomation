@@ -113,6 +113,32 @@ public static class ModelReport
                 (JunctionKind.Cruz, report.Crosses), (JunctionKind.Transicion, report.Transitions) })
                 sb.AppendLine($"  {kind}: {created} creadas, {report.FittingFailuresByKind.GetValueOrDefault(kind)} no creadas. Motivos en DIAGNÓSTICO.");
             if (plan.UsesPipeNetwork) sb.AppendLine($"  Encuentros de 4 tuberías sin unir: {report.PipeCrossesSkipped}.");
+            if (plan.Network.SharpTurnsSplit > 0)
+                sb.AppendLine($"  Esquinas de más de 90° hechas con dos codos (Revit no hace un codo de más de 90°): {plan.Network.SharpTurnsSplit}.");
+            if (plan.Network.NearlyStraightJoined > 0)
+                sb.AppendLine($"  Quiebros de menos de {ElbowRisks.NearlyStraightDeg:0}° unidos directamente, sin codo (línea algo torcida en el CAD): {plan.Network.NearlyStraightJoined}.");
+            // Codos con riesgo por su geometría (Core/ElbowRisks): Revit puede crearlos sin error y que se vean mal.
+            double Diameter(int s) => plan.RisersBySegment.TryGetValue(s, out var riser) ? riser.NominalMm ?? riser.OuterMm
+                : plan.SegmentSizes.TryGetValue(s, out var size) ? size.ValueMm
+                : plan.Network.Segments[s].WidthMm ?? plan.Layers[plan.Network.Segments[s].Layer].SizeMm;
+            double Leg(int s) => plan.RisersBySegment.TryGetValue(s, out var riser) ? Math.Abs(riser.End.Z - riser.Base.Z) : plan.Network.Segments[s].Length;
+            var risky = plan.Network.Junctions
+                .Where(j => j.Kind == JunctionKind.Codo && plan.Layers.TryGetValue(j.Layer, out var lp) && plan.AllowsFitting(lp.Kind, j.Kind))
+                .Select(j => (Joint: j, Risks: ElbowRisks.Of(j.Ends.Any(e => plan.RisersBySegment.ContainsKey(e.Segment)) ? 90
+                    : NetworkBuilder.BendAngleDeg(j, plan.Network), j.Ends.Select(e => (Leg(e.Segment), Diameter(e.Segment))))))
+                .Where(x => x.Risks.Count > 0).ToList();
+            if (risky.Count > 0)
+            {
+                sb.AppendLine($"  Codos con riesgo por su geometría (revíselos en 3D aunque se hayan creado): {risky.Count}.");
+                foreach (var (joint, risks) in risky.Take(25))
+                    sb.AppendLine($"   - {joint.Point} capa '{joint.Layer}': {string.Join(", ", risks)}.");
+                if (risky.Count > 25) sb.AppendLine($"   … y {risky.Count - 25} más.");
+            }
+            if (report.CurvesBrokenByFittings.Count > 0)
+            {
+                sb.AppendLine($"  Tramos entre piezas que no caben (Revit los quitó, los dejó sin longitud o los invirtió): {report.CurvesBrokenByFittings.Count}.");
+                foreach (var line in report.CurvesBrokenByFittings.Take(25)) sb.AppendLine("   - " + line);
+            }
             if (report.FittingsDeletedOnCommit > 0)
                 sb.AppendLine($"  {report.FittingsDeletedOnCommit} uniones se crearon pero Revit las borró al confirmar (ya descontadas de las creadas; motivo en DIAGNÓSTICO).");
             if (report.FittingsLoose > 0)

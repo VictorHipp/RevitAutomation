@@ -71,9 +71,15 @@ static class NetworkFittingTests
         var kink = NetworkBuilder.Build([Segment("A", 0, 0, 1000, 0), Segment("A", 1000, 0, 2000, 52.4)], new());
         var slight = kink.Junctions.Single();
         double slightAngle = NetworkBuilder.BendAngleDeg(slight, kink);
-        check(slight.Kind == JunctionKind.Codo && slightAngle is > 2.9 and < 3.1 &&
+        check(slight.Kind == JunctionKind.EnLinea && slight.Note == NetworkBuilder.NearlyStraightNote && slightAngle is > 2.9 and < 3.1 &&
+            kink.NearlyStraightJoined == 1 &&
             ElbowRisks.Of(slightAngle, [(1000, 25), (1000, 25)]).Single().StartsWith("casi recto", StringComparison.Ordinal),
-            "Codo de 3° (línea algo torcida en el CAD): se marca como casi recto");
+            "Quiebro de 3° (línea algo torcida en el CAD): se une directamente, sin codo (Revit no tiene codo tan pequeño)");
+        var reducerKink = NetworkBuilder.Build([
+            new CadSegment { Layer = "A", Start = new(0, 0, 0), End = new(1000, 0, 0), WidthMm = 40 },
+            new CadSegment { Layer = "A", Start = new(1000, 0, 0), End = new(2000, 52.4, 0), WidthMm = 60 }], new());
+        check(reducerKink.Junctions.Single().Kind == JunctionKind.Transicion,
+            "Quiebro de 3° con cambio de ancho: sigue siendo una reducción");
         check(ElbowRisks.Of(90, [(100, 50), (1000, 50)]).SequenceEqual(["tramo corto para la pieza"]) &&
             ElbowRisks.Of(135, [(1000, 25), (1000, 25)]).SequenceEqual(["giro de más de 90°"]) &&
             ElbowRisks.Of(45, [(1000, 25), (1000, 25)]).Count == 0,

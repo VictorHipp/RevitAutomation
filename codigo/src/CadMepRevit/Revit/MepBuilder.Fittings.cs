@@ -232,6 +232,25 @@ public static partial class MepBuilder
             report.Diagnostics.Add(line);
             report.Problems.Add(line);
         }
+        // Tramos entre piezas que no caben: Revit no da error, pero el tramo desaparece, se queda sin longitud o se invierte
+        // (las piezas de sus dos extremos se solapan).
+        foreach (var (id, before) in report.CurveDirections)
+        {
+            string? problem = null;
+            if (doc.GetElement(id) is not MEPCurve { IsValidObject: true } curve)
+                problem = $"Tramo id {id}: ya no está en el modelo; Revit lo quitó al poner las piezas de sus extremos (no caben). Revise esa zona.";
+            else if (curve.Location is LocationCurve { Curve: Line line })
+            {
+                var mid = line.Evaluate(0.5, true);
+                string at = $"Tramo id {id} en X {ToMm(mid.X):0}, Y {ToMm(mid.Y):0} mm ({ToMm(line.Length):0} mm)";
+                if (line.Length < Mm(1)) problem = $"{at}: se queda casi sin longitud entre sus piezas (no caben); revíselo.";
+                else if (line.Direction.DotProduct(before) < 0)
+                    problem = $"{at}: Revit lo ha invertido para encajar las piezas de sus extremos, que se solapan; revíselo.";
+            }
+            if (problem is null) continue;
+            report.CurvesBrokenByFittings.Add(problem);
+            report.Problems.Add(problem);
+        }
     }
 
     private static void RecordFitting(BuildReport report, FamilyInstance fitting, string layer, JunctionKind kind)
