@@ -63,6 +63,12 @@ public static class PipeFeatureTests
             check(pieces.Count == 1 && slope.Pipes[index].End == site[1].Base &&
                 slope.Pipes[pieces[0].Piece.Index].Start == site[1].Base &&
                 slope.Pipes[pieces[0].Piece.Index].PlannedRatio == .05, "Corte interior comparte XYZ y conserva pendiente");
+            // La bajante del medio, con los dos trozos del tubo alineados, es una te (antes quedaba «no admitida»).
+            int vertical = PipeRisers.Append(net, slope, site[1]);
+            PipeRisers.AddJunction(net, slope, site[1], vertical, Tol);
+            var inline = net.Junctions.SingleOrDefault(j => j.Ends.Any(e => e.Segment == vertical));
+            check(inline is { Kind: JunctionKind.Te, Ends.Count: 3 } && inline.Ordered[2].Segment == vertical,
+                "Bajante en mitad de un tubo: te con los dos trozos como principal y la bajante como derivación");
             var input = new InventoryInput { Drawing = d, UnitToMm = k };
             foreach (var r in site)
                 foreach (int id in r.Entities) input.Circles[id] = (true, "Bajante simulada");
