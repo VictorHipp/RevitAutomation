@@ -145,12 +145,15 @@ Get-ChildItem -LiteralPath $carpetaFamilias -Filter *.rfa -File -ErrorAction Sil
 if ($avisoFamilias) { Write-Host "AVISO: $avisoFamilias" -ForegroundColor Yellow }
 
 # 5) Comprobar que el paquete no lleva rutas ni nombres de este equipo
-function Test-Contiene([string]$archivo, [string[]]$terminos) {
+# -Exacto distingue mayúsculas: el instalador lleva el paquete COMPRIMIDO (ya revisado archivo por archivo, sin comprimir)
+# y en esos bytes al azar un nombre de usuario corto (4 letras) aparece por casualidad si no se distinguen mayúsculas.
+function Test-Contiene([string]$archivo, [string[]]$terminos, [switch]$Exacto) {
     $bytes = [IO.File]::ReadAllBytes($archivo)
     $u8 = [Text.Encoding]::UTF8.GetString($bytes)
     $u16 = [Text.Encoding]::Unicode.GetString($bytes)
+    $modo = if ($Exacto) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
     foreach ($t in $terminos) {
-        if ($u8.IndexOf($t, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $u16.IndexOf($t, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return $t }
+        if ($u8.IndexOf($t, $modo) -ge 0 -or $u16.IndexOf($t, $modo) -ge 0) { return $t }
     }
     return $null
 }
@@ -177,7 +180,7 @@ $binInst = Join-Path $root 'instalador\bin\salida'
     --no-incremental -o $binInst -nologo -v minimal
 if ($LASTEXITCODE -ne 0) { Fallo 'La compilación del instalador ha fallado.' 'Revise los errores anteriores.' }
 $exe = Join-Path $binInst 'Instalar_RevitAutomation.exe'
-$t = Test-Contiene $exe $terminos
+$t = Test-Contiene $exe $terminos -Exacto
 if ($t) { Fallo "Instalar_RevitAutomation.exe contiene '$t' (datos de este equipo)." 'Compruebe que se compila sin símbolos de depuración y repita.' }
 
 New-Item -ItemType Directory -Force -Path $Salida | Out-Null
