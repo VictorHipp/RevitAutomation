@@ -34,7 +34,7 @@ Autodesk, Revit, AutoCAD, DWG and DWF are registered trademarks or trademarks of
 
 ## 8.5 Confidential project data
 
-No client drawings, reports or project names are included in this repository. The sample drawings in `codigo/ejemplos` and `codigo/samples` are synthetic. Contributors must keep it that way (see [Testing § 6.4](06-testing.md#64-real-drawings-confidential)).
+No client drawings, reports or project names are included in this repository. The sample drawings in `codigo/ejemplos` and `codigo/samples` are synthetic. Contributors must keep it that way (see [Testing § 6.5](06-testing.md#65-real-drawings-confidential)).
 
 ## 8.6 Contributions
 

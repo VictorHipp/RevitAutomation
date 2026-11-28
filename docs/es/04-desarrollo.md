@@ -45,7 +45,7 @@ git push                      # al terminar: sube sus cambios
 | `Instalar_RevitAutomation.exe` | Archivo generado | [Descarga e instalación § 2.5](02-instalacion.md#25-crear-el-instalador) |
 | `bin/`, `obj/` | Resultado de la compilación | Se generan solos |
 | `codigo/ejemplos/ejemplo_mep.dwg` | Lo generan las pruebas y sale distinto en cada ejecución; se conserva la versión DXF | No hace falta |
-| Planos reales de clientes, `Pruebas/`, `FIRMAS_*.json` | Confidenciales | Nunca se guardan; vea [Pruebas](06-pruebas.md#64-planos-reales-confidenciales) |
+| Planos reales de clientes, `Pruebas/`, `FIRMAS_*.json` | Confidenciales | Nunca se guardan; vea [Pruebas](06-pruebas.md#65-planos-reales-confidenciales) |
 
 ## 4.4 Compilar a mano
 

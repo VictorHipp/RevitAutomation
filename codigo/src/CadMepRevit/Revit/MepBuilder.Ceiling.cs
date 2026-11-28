@@ -217,8 +217,12 @@ public static partial class MepBuilder
                         var e1 = Elbow(doc, below, riser, p0, tolerance);
                         var e2 = Elbow(doc, riser, above, p1, tolerance);
                         if (st.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit anuló la subtransacción");
-                        RecordFitting(report, e1, layer, JunctionKind.Codo);
-                        RecordFitting(report, e2, layer, JunctionKind.Codo);
+                        foreach (var elbow in new[] { e1, e2 })
+                        {
+                            report.FittingWhere[elbow.Id] = $"Codo de subida o bajada bajo el techo en {where}";
+                            report.CeilingFittingIds.Add(elbow.Id);
+                            RecordFitting(report, elbow, layer, JunctionKind.Codo);
+                        }
                         report.CeilingElbows += 2;
                         done = true;
                     }

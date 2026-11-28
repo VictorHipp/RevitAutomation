@@ -143,6 +143,16 @@ public sealed class BuildReport
     public List<(int Segment, string Layer, string Error)> SegmentErrors { get; } = new();
     /// <summary>Uniones creadas: elemento, capa, clase y primer tramo que une.</summary>
     public List<(ElementId Id, string Layer, JunctionKind Kind)> FittingsCreated { get; } = new();
+    /// <summary>Dónde está cada unión creada (su línea del diagnóstico), para avisar si Revit la borra al confirmar.</summary>
+    public Dictionary<ElementId, string> FittingWhere { get; } = new();
+    /// <summary>Codos de las subidas y bajadas de la regla «sigue el techo».</summary>
+    public HashSet<ElementId> CeilingFittingIds { get; } = new();
+    /// <summary>Errores de Revit al confirmar, por cada elemento que señalan.</summary>
+    public Dictionary<ElementId, string> ErrorsByElement { get; } = new();
+    /// <summary>Uniones que Revit borró al confirmar / que quedaron con algún extremo sin conectar.</summary>
+    public int FittingsDeletedOnCommit, FittingsLoose;
+    /// <summary>Motivos de las uniones no creadas y cuántas veces se repite cada uno.</summary>
+    public Dictionary<string, int> FittingFailureReasons { get; } = new();
     /// <summary>Bloques colocados como familia o como marcador.</summary>
     public List<(CadBlockRef Block, ElementId Id, BlockAction Done)> BlocksPlaced { get; } = new();
     /// <summary>Bloques que no se pudieron colocar.</summary>
@@ -215,6 +225,7 @@ public static partial class MepBuilder
         t.Start();
         BuildElements(doc, plan, level, report);
         report.Status = t.Commit();
+        if (report.Status == TransactionStatus.Committed) VerifyFittingsAfterCommit(doc, report);
         return report;
     }
 
@@ -1230,7 +1241,11 @@ internal sealed class WarningDismisser : IFailuresPreprocessor
             {
                 // Errores (no avisos): antes deshacían TODO sin decir por qué. Se anotan y, si Revit ofrece una
                 // solución (p. ej. borrar el elemento que falla), se aplica para que el resto se conserve.
-                _report.Problems.Add("Error de Revit: " + msg.GetDescriptionText() +
+                string text = msg.GetDescriptionText();
+                var ids = msg.GetFailingElementIds().Concat(msg.GetAdditionalElementIds()).ToList();
+                foreach (var id in ids) _report.ErrorsByElement[id] = text;
+                _report.Problems.Add("Error de Revit: " + text +
+                                     (ids.Count > 0 ? $" (elementos {string.Join(", ", ids.Take(6))})" : "") +
                                      (msg.HasResolutions() ? " (resuelto por Revit; se conserva el resto)" : " (sin solución automática)"));
                 if (msg.HasResolutions()) { accessor.ResolveFailure(msg); resolved = true; }
                 continue;

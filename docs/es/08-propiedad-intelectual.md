@@ -36,7 +36,7 @@ Autodesk, Revit, AutoCAD, DWG y DWF son marcas registradas o marcas comerciales 
 
 ## 8.5 Datos confidenciales de proyectos
 
-El repositorio no contiene planos, informes ni nombres de proyectos de clientes. Los planos de ejemplo de `codigo/ejemplos` y `codigo/samples` son sintéticos. Quien contribuya debe mantenerlo así (vea [Pruebas § 6.4](06-pruebas.md#64-planos-reales-confidenciales)).
+El repositorio no contiene planos, informes ni nombres de proyectos de clientes. Los planos de ejemplo de `codigo/ejemplos` y `codigo/samples` son sintéticos. Quien contribuya debe mantenerlo así (vea [Pruebas § 6.5](06-pruebas.md#65-planos-reales-confidenciales)).
 
 ## 8.6 Contribuciones
 

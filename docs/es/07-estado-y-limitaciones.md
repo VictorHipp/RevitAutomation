@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 395 superadas, 0 fallidas (27-11-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 400 superadas, 0 fallidas (28-11-2026) | Fuera de Revit |
+| Bajante en mitad de un tubo: ahora forma su te (antes quedaba «no admitida») | Comparación de planes: solo cambia esa unión, 0 cambios geométricos | Fuera de Revit (28-11-2026) |
 | Pruebas de las herramientas (etiquetado, aislamiento, planos, región, PDF, salas, patinillo, llaves) | Todas superadas (≈ 830 comprobaciones de lógica en total con el motor) | Fuera de Revit |
 | Instalador en una carpeta de prueba (`/destino:`) | Instala las versiones, quita los complementos antiguos y respeta los ajenos | Fuera de Revit |
 | Versiones anteriores de CAD MEP | El complemento carga; se crearon conductos desde un plano real de climatización | Dentro de Revit 2025 (versión antigua) |
@@ -23,6 +24,7 @@ Las actualizaciones del 19-11-2026, 25-11-2026 y 27-11-2026 aún deben comprobar
 - En 3D: que válvulas y compuertas cortan los tramos; rejillas a la cota del conducto, orientadas y conectadas en el extremo o el lateral.
 - Uniones de bandeja.
 - 27-11-2026: codos, tes, cruces y reducciones de tubos eléctricos; tubos que se cruzan en el plano quedan rectos y sin unir; bajantes con el diámetro de su tubo y líneas «REVISAR» de círculos pequeños sin SUBE/BAJA. Detalle en `codigo/docs/ESPEC_UNIONES_TUBERIAS_Y_TUBOS_2026-11-27.md`.
+- 28-11-2026: diagnóstico de codos en el informe (giro, tramos reales, riesgo y familias del tipo en cada unión no creada; uniones que Revit borra al confirmar, ya descontadas; resumen de motivos en «UNIONES»). Detalle en `codigo/docs/ESPEC_DIAGNOSTICO_CODOS_2026-11-28.md`.
 - Alineación sobre un CAD vinculado movido y girado (línea `Posición` del informe).
 - Colocación de familias genéricas.
 - Regla «sigue el techo»: subidas con dos codos, alineación de subidas rectangulares, falsos techos, forjados de modelos vinculados.

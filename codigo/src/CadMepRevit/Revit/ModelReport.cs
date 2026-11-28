@@ -113,6 +113,16 @@ public static class ModelReport
                 (JunctionKind.Cruz, report.Crosses), (JunctionKind.Transicion, report.Transitions) })
                 sb.AppendLine($"  {kind}: {created} creadas, {report.FittingFailuresByKind.GetValueOrDefault(kind)} no creadas. Motivos en DIAGNÓSTICO.");
             if (plan.UsesPipeNetwork) sb.AppendLine($"  Encuentros de 4 tuberías sin unir: {report.PipeCrossesSkipped}.");
+            if (report.FittingsDeletedOnCommit > 0)
+                sb.AppendLine($"  {report.FittingsDeletedOnCommit} uniones se crearon pero Revit las borró al confirmar (ya descontadas de las creadas; motivo en DIAGNÓSTICO).");
+            if (report.FittingsLoose > 0)
+                sb.AppendLine($"  {report.FittingsLoose} uniones siguen en el modelo con algún extremo sin conectar (vea DIAGNÓSTICO).");
+            if (report.FittingFailureReasons.Count > 0)
+            {
+                sb.AppendLine("  Motivos de las no creadas, de más a menos frecuente:");
+                foreach (var (reason, count) in report.FittingFailureReasons.OrderByDescending(r => r.Value).Take(15))
+                    sb.AppendLine($"    {count} × {reason}");
+            }
             var closed = plan.Network.Gaps.Where(g => g.Closed).ToList();
             sb.AppendLine($"Huecos cerrados: {closed.Count(g => g.Kind == GapKind.Esquina)} esquinas, " +
                 $"{closed.Count(g => g.Kind == GapKind.Te)} tes, {closed.Count(g => g.Kind == GapKind.EnLinea)} en línea " +

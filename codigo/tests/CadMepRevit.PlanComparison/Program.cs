@@ -70,6 +70,65 @@ if (args is ["inspect", var inspectPath, var button, var fragment])
     }
     return 0;
 }
+#if ELBOW_ANALYSIS
+if (args is ["codos", var elbowPath, .. var rest])
+{
+    // Codos que el botón Tuberías intentará crear (planificador real, catálogo simulado): giro, tramos y riesgo en Revit.
+    // Lo usa Analizar-Codos.ps1. Solo escribe en la consola.
+    int show = rest.Length > 0 && int.TryParse(rest[0], out int count) ? count : 40;
+    var catalog = new RevitCatalog();
+    var level = catalog.Levels.Single(l => l.Name == "Planta baja");
+    var result = AutoPlanner.Create(ReadDrawing(elbowPath), catalog, level, ModelScope.Tuberias);
+    Console.WriteLine($"=== {Path.GetFileName(elbowPath)} · botón Tuberías ===");
+    if (result.Plan is not { } plan) { Console.WriteLine("  Nada que modelar: " + result.Error); return 0; }
+    var net = plan.Network;
+    bool IsPipe(string layer) => plan.Layers.TryGetValue(layer, out var lp) && lp.Kind == MepKind.Tuberia;
+    double Diameter(int segment) => plan.RisersBySegment.TryGetValue(segment, out var riser) ? riser.NominalMm ?? riser.OuterMm
+        : plan.SegmentSizes.TryGetValue(segment, out var size) ? size.ValueMm
+        : net.Segments[segment].WidthMm ?? plan.Layers[net.Segments[segment].Layer].SizeMm;
+    // Una bajante o montante es un punto en planta: su largo es su altura (cotas supuestas de PipeRisers).
+    double Length(int segment) => plan.RisersBySegment.TryGetValue(segment, out var riser)
+        ? Math.Abs(riser.End.Z - riser.Base.Z) : net.Segments[segment].Length;
+    var pipeJoints = net.Junctions.Where(j => IsPipe(j.Layer)).ToList();
+    var elbows = pipeJoints.Where(j => j.Kind == JunctionKind.Codo).Select(j =>
+    {
+        // El giro con una vertical no se ve en planta: con bajante es un codo de 90°.
+        bool vertical = j.Ends.Any(e => plan.RisersBySegment.ContainsKey(e.Segment));
+        double angle = vertical ? 90 : NetworkBuilder.BendAngleDeg(j, net);
+        var legs = j.Ends.Select(e => (Length: Length(e.Segment), Diameter: Diameter(e.Segment))).ToList();
+        return (Joint: j, Angle: angle, Legs: legs, Risks: ElbowRisks.Of(angle, legs), Vertical: vertical);
+    }).ToList();
+    Console.WriteLine($"  Tramos de tubería: {net.Segments.Count(s => IsPipe(s.Layer))}; codos: {elbows.Count}; " +
+        $"tes: {pipeJoints.Count(j => j.Kind == JunctionKind.Te)}; encuentros de 4: {pipeJoints.Count(j => j.Ends.Count == 4)}; " +
+        $"no admitidos: {pipeJoints.Count(j => j.Kind == JunctionKind.NoAdmitida)}.");
+    Console.WriteLine("  Giro de los codos: " + string.Join(", ", ElbowRisks.AngleBands.Select(b =>
+        $"{b.Label}: {elbows.Count(e => e.Angle >= b.From && e.Angle < b.To)}")) + ".");
+    foreach (var group in elbows.SelectMany(e => e.Risks).GroupBy(r => r).OrderByDescending(g => g.Count()))
+        Console.WriteLine($"  Riesgo «{group.Key}»: {group.Count()} codos.");
+    Console.WriteLine($"  Codos sin riesgo aparente: {elbows.Count(e => e.Risks.Count == 0)} de {elbows.Count}.");
+    foreach (var e in elbows.Where(e => e.Risks.Count > 0).OrderBy(e => e.Joint.Point.X).ThenBy(e => e.Joint.Point.Y).Take(show))
+        Console.WriteLine($"    {e.Joint.Point} capa '{e.Joint.Layer}': giro {e.Angle:0.#}°{(e.Vertical ? " (con bajante)" : "")}, tramos " +
+            string.Join(" + ", e.Legs.Select(l => $"{l.Length:0} mm (Ø{l.Diameter:0.#})")) + " → " + string.Join("; ", e.Risks));
+    var openCorners = net.Gaps.Where(g => !g.Closed && g.Kind == GapKind.Esquina && IsPipe(g.Layer)).ToList();
+    Console.WriteLine($"  Esquinas sin cerrar (codos perdidos): {openCorners.Count}.");
+    foreach (var g in openCorners.Take(show))
+        Console.WriteLine($"    {g.Point} capa '{g.Layer}': hueco de {g.ExtensionMm:0} mm, {g.Rejection ?? "supera el límite"}.");
+    if (Environment.GetEnvironmentVariable("CADMEP_DEPURAR") == "1")
+        foreach (var j in pipeJoints.Where(j => j.Kind == JunctionKind.NoAdmitida))
+        {
+            foreach (var e in j.Ends)
+                Console.WriteLine($"      DEPURAR {j.Point}: tramo {e.Segment} inicio={e.AtStart} dir {net.Segments[e.Segment].Direction} " +
+                    $"pendiente {(plan.Slopes?.Pipes.TryGetValue(e.Segment, out var sp) == true ? $"{sp.Start} → {sp.End}" : "sin")}");
+            foreach (var r in plan.RisersBySegment.Values.Where(r => PipeNetworks.InPlan(r.Base).DistanceTo(j.Point) < 20))
+                Console.WriteLine($"      DEPURAR bajante base {r.Base} fin {r.End} unida a {r.AttachedSegment} en {r.Along}");
+        }
+    foreach (var j in pipeJoints.Where(j => j.Kind == JunctionKind.NoAdmitida).Take(show))
+        Console.WriteLine($"    No admitido {j.Point} capa '{j.Layer}': {j.Note} Tramos: " + string.Join(" + ", j.Ends.Select(e =>
+            plan.RisersBySegment.ContainsKey(e.Segment) ? $"bajante Ø{Diameter(e.Segment):0.#}"
+                : $"{net.Segments[e.Segment].Length:0} mm Ø{Diameter(e.Segment):0.#} hacia {(e.AtStart ? net.Segments[e.Segment].End : net.Segments[e.Segment].Start)}")));
+    return 0;
+}
+#endif
 if (args is ["calibrate", var calFolder, var calSample])
 {
     var catalog = new RevitCatalog();

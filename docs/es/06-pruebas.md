@@ -29,7 +29,7 @@ Pase una carpeta temporal dentro de `obj` para que los DWG/DXF y los informes de
 | `CeilingTests.cs` | Perfil «sigue el techo» |
 | `PipeOutlineTests.cs` | Tuberías a doble línea exportadas de Revit (cruces, restos de testa, parejas de bordes, cuerpos de pieza) y bajantes dibujadas con círculos |
 
-Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **382 comprobaciones superadas, 0 fallidas** (25-11-2026).
+Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **400 comprobaciones superadas, 0 fallidas** (28-11-2026).
 
 `tests/CadMepRevit.SlopeTests` es un programa anterior de pruebas de pendientes, también incluido en la solución.
 
@@ -69,7 +69,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanCo
 
 Con Git, una copia cómoda de la versión anterior es un checkout limpio del commit previo: `git worktree add ..\antes HEAD~1`.
 
-## 6.4 Planos reales (confidenciales)
+## 6.4 Analizar los codos de un plano sin Revit
+
+`tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1` pasa un plano (o una carpeta de planos) por el planificador real del botón **Tuberías** y muestra, sin abrir Revit:
+
+- cuántos codos, tes y encuentros de 4 tubos habrá, y el giro de los codos por intervalos;
+- los codos con **riesgo de fallar en Revit** (`Core/ElbowRisks.cs`): casi rectos (menos de 5°, normalmente una línea algo torcida en el CAD), de más de 90° y con un tramo corto para la pieza (menos de 3 × Ø, mínimo 150 mm), con su posición;
+- las esquinas sin cerrar (codos perdidos) y los encuentros no admitidos, con sus tramos.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <plano.dwg o carpeta> [-Mostrar 40]
+```
+
+Solo escribe en la consola: no guarda nada del plano.
+
+## 6.5 Planos reales (confidenciales)
 
 Los planos reales de proyectos de clientes son opcionales y **confidenciales**. Nunca se guardan en el repositorio, nunca se nombran en el código, las pruebas, la documentación ni los informes, y no se conservan después de probar.
 
@@ -80,6 +94,6 @@ $env:CADMEP_PRUEBAS = $env:CADMEP_PLANOS
 
 Con `CADMEP_PLANOS`, `SlopeTests.RunReal` y `PlacementTests.RunReal` también se ejecutan con cada DWG de esa carpeta, se llame como se llame. Sin ella, esas comprobaciones se omiten. Borre la carpeta temporal al terminar.
 
-## 6.5 Verificar dentro de Revit
+## 6.6 Verificar dentro de Revit
 
 Use un proyecto creado con la plantilla «Sistemas», ejecute cada botón y lea las secciones del informe indicadas en [Guía de uso § 3.7](03-guia-de-uso.md#37-el-informe). Lo que falta por comprobar está en [Estado y limitaciones](07-estado-y-limitaciones.md).
