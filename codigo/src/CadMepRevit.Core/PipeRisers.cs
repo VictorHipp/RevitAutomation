@@ -206,7 +206,9 @@ public static class PipeRisers
         if (adjacent.Count == 0) return;
         var joint = network.Junctions.FirstOrDefault(j => j.Layer.Equals(riser.Layer, StringComparison.OrdinalIgnoreCase) &&
             j.Point.DistanceTo(p) <= tolerance);
-        var ends = joint?.Ends.ToList() ?? adjacent;
+        // Copia: si «ends» fuera la misma lista que «adjacent», al añadir la bajante también se añadiría a «adjacent» y
+        // una bajante en mitad de un tubo (sin unión previa en ese punto) nunca formaría su te.
+        var ends = (joint?.Ends ?? adjacent).ToList();
         ends.Add((vertical, true));
         if (joint != null) network.Junctions.Remove(joint);
         var added = new Junction { Layer = riser.Layer, Point = p, Kind = JunctionKind.NoAdmitida };
