@@ -659,6 +659,18 @@ public static class NetworkBuilder
         return OutDir(network.Segments[first], firstStart).Dot(OutDir(network.Segments[second], secondStart)) <= -straightCos;
     }
 
+    /// <summary>
+    /// Giro (grados) de un encuentro de dos tramos: 0 = en línea, 90 = esquina en ángulo recto, 180 = vuelta atrás.
+    /// NaN si el encuentro no es de dos tramos. Con una bajante (un punto en planta, sin dirección) da 90°.
+    /// </summary>
+    public static double BendAngleDeg(Junction joint, NetworkResult network)
+    {
+        if (joint.Ends.Count != 2) return double.NaN;
+        var a = OutDir(network.Segments[joint.Ends[0].Segment], joint.Ends[0].AtStart);
+        var b = OutDir(network.Segments[joint.Ends[1].Segment], joint.Ends[1].AtStart);
+        return 180 - Math.Acos(Math.Clamp(a.Dot(b), -1, 1)) * 180 / Math.PI;
+    }
+
     public static void ReclassifySizes(NetworkResult network, Func<NetSegment, (double Width, double? Height)?> getSize,
         double collinearAngleDeg = 1)
     {

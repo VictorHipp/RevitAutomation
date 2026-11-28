@@ -63,6 +63,21 @@ static class NetworkFittingTests
             new NetworkBuilder.Settings { GapLayers = new Dictionary<string, (MepKind, double)> { ["A"] = (MepKind.Tuberia, 25) } });
         check(Has(teeAtReducer, 600, 0, JunctionKind.Te) && teeAtReducer.Segments.Count == 3,
             "Te perdida al final de dos tubos alineados de distinto diámetro: conserva los tres tramos");
+
+        // Giro de los codos y riesgos en Revit (informe y Analizar-Codos.ps1): no cambian lo que se modela.
+        var corner = NetworkBuilder.Build([Segment("A", 0, 0, 1000, 0), Segment("A", 1000, 0, 1000, 1000)], new());
+        var square = corner.Junctions.Single(j => j.Kind == JunctionKind.Codo);
+        check(Math.Abs(NetworkBuilder.BendAngleDeg(square, corner) - 90) < 1e-9, "Giro de un codo en esquina: 90°");
+        var kink = NetworkBuilder.Build([Segment("A", 0, 0, 1000, 0), Segment("A", 1000, 0, 2000, 52.4)], new());
+        var slight = kink.Junctions.Single();
+        double slightAngle = NetworkBuilder.BendAngleDeg(slight, kink);
+        check(slight.Kind == JunctionKind.Codo && slightAngle is > 2.9 and < 3.1 &&
+            ElbowRisks.Of(slightAngle, [(1000, 25), (1000, 25)]).Single().StartsWith("casi recto", StringComparison.Ordinal),
+            "Codo de 3° (línea algo torcida en el CAD): se marca como casi recto");
+        check(ElbowRisks.Of(90, [(100, 50), (1000, 50)]).SequenceEqual(["tramo corto para la pieza"]) &&
+            ElbowRisks.Of(135, [(1000, 25), (1000, 25)]).SequenceEqual(["giro de más de 90°"]) &&
+            ElbowRisks.Of(45, [(1000, 25), (1000, 25)]).Count == 0,
+            "Riesgos de codo: tramo de 100 mm con Ø50 corto, giro de 135° y codo de 45° sin riesgo");
     }
 
     private static (CadDrawing Drawing, NetworkResult Network) Read(string sample, string layer, MepKind kind, double width, SizeShape shape)

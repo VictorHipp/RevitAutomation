@@ -29,7 +29,7 @@ Pass a scratch folder under `obj` so generated DWG/DXF files and slope reports d
 | `CeilingTests.cs` | Ceiling-following profile |
 | `PipeOutlineTests.cs` | Double-line pipes exported from Revit (crossings, end-cap remnants, edge pairs, drawn fitting bodies) and risers drawn as circles |
 
-Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **382 checks passed, 0 failed** (25-11-2026).
+Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **400 checks passed, 0 failed** (28-11-2026).
 
 `tests/CadMepRevit.SlopeTests` is an older standalone slope test program, also in the solution.
 
@@ -69,7 +69,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanCo
 
 With Git, a convenient backup is a clean checkout of the previous commit: `git worktree add ..\antes HEAD~1`.
 
-## 6.4 Real drawings (confidential)
+## 6.4 Analysing a drawing's elbows without Revit
+
+`tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1` runs a drawing (or a folder of drawings) through the real planner of the **Tuberías** button and prints, without opening Revit:
+
+- how many elbows, tees and four-pipe encounters there will be, and the elbow angles by band;
+- the elbows **at risk of failing in Revit** (`Core/ElbowRisks.cs`): nearly straight (under 5°, usually a slightly crooked CAD line), over 90°, and with a leg too short for the fitting (under 3 × Ø, at least 150 mm), with their position;
+- open corners (missing elbows) and rejected encounters, with their runs.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <drawing.dwg or folder> [-Mostrar 40]
+```
+
+It only writes to the console: nothing from the drawing is saved.
+
+## 6.5 Real drawings (confidential)
 
 Real drawings from client projects are optional and **confidential**. They are never stored in the repository, never named in code, tests, documentation or reports, and never kept after testing.
 
@@ -80,6 +94,6 @@ $env:CADMEP_PRUEBAS = $env:CADMEP_PLANOS
 
 With `CADMEP_PLANOS` set, `SlopeTests.RunReal` and `PlacementTests.RunReal` also run on every DWG in that folder, whatever its name. Without it those checks are skipped. Delete the temporary folder when done.
 
-## 6.5 Verifying inside Revit
+## 6.6 Verifying inside Revit
 
 Use a project created from the «Sistemas» template, run each button and read the report sections listed in [User guide § 3.7](03-user-guide.md#37-the-report). The list of pending checks is in [Status and limitations](07-status-and-limitations.md).

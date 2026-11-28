@@ -9,7 +9,8 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 395 passed, 0 failed (2026-11-27) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 400 passed, 0 failed (2026-11-28) | Outside Revit |
+| Riser in the middle of a pipe: now forms its tee (it used to be left «not allowed») | Plan comparison: only that junction changes, 0 geometric changes | Outside Revit (2026-11-28) |
 | Tool harnesses (tagging, insulation, sheets, region, PDF, plant rooms, shaft, valves) | All passed (≈ 830 logic checks in total with the engine) | Outside Revit |
 | Installer in a scratch folder (`/destino:`) | Installs the versions, removes old add-ins, keeps unrelated ones | Outside Revit |
 | Earlier CAD MEP versions | Add-in loads; ducts created from a real HVAC drawing | Inside Revit 2025 (older version) |
@@ -23,6 +24,7 @@ The 19-11-2026, 25-11-2026 and 27-11-2026 updates still need to be checked insid
 - In 3D: valves and dampers cut the runs; grilles at duct elevation, oriented and connected at the end or side.
 - Cable-tray fittings.
 - 2026-11-27: electrical conduit elbows, tees, crosses and reductions; pipes that cross in the drawing stay straight and unjoined; risers with the diameter of their pipe and «REVISAR» lines for small circles without SUBE/BAJA. Details in `codigo/docs/ESPEC_UNIONES_TUBERIAS_Y_TUBOS_2026-11-27.md`.
+- 2026-11-28: elbow diagnostics in the report (angle, actual runs, risk and the type's families for every fitting not created; fittings Revit deletes on commit, already subtracted; reason summary under «UNIONES»). Details in `codigo/docs/ESPEC_DIAGNOSTICO_CODOS_2026-11-28.md`.
 - Alignment over a moved and rotated linked CAD (`Posición` line in the report).
 - Placement of generic families.
 - The ceiling-following rule: risers with two elbows, rectangular riser alignment, suspended ceilings, slabs in linked models.

@@ -36,6 +36,7 @@ public static partial class MepBuilder
             string reach = string.Join(" + ", joint.Ordered.Select(e =>
                 $"{plan.Network.Segments[e.Segment].Length:0} mm"));
             name += $" ({reach})";
+            if (joint.Kind == JunctionKind.Codo) name += $", giro {NetworkBuilder.BendAngleDeg(joint, plan.Network):0.#}°";
             if (joint.Kind == JunctionKind.Transicion && joint.Note.Length > 0)
             {
                 FittingFailed(report, joint.Kind, name, joint.Note);
@@ -100,6 +101,7 @@ public static partial class MepBuilder
                     if (tx.Commit() != TransactionStatus.Committed)
                         throw new InvalidOperationException("Revit anuló la subtransacción");
                     done = true;
+                    if (piece != null) report.FittingWhere[piece.Id] = name;
                     if (piece != null) RecordFitting(report, piece, joint.Layer, actualKind);
                     foreach (var transition in transitions) RecordFitting(report, transition, joint.Layer, JunctionKind.Transicion);
                     report.Diagnostics.Add(name + (piece == null ? ": extremos enlazados directamente" :
@@ -118,17 +120,118 @@ public static partial class MepBuilder
             string reason = string.Join(" / ", errors.Distinct());
             if (evaluated == JunctionKind.EnLinea)
                 report.Diagnostics.Add($"{name}: sin pieza, extremos a revisar ({reason}).");
-            else FittingFailed(report, evaluated, name, reason);
+            else FittingFailed(report, evaluated, name, reason, FailureContext(doc, plan, joint, participants, evaluated));
         }
     }
 
-    private static void FittingFailed(BuildReport report, JunctionKind kind, string name, string reason)
+    private static void FittingFailed(BuildReport report, JunctionKind kind, string name, string reason, string context = "")
     {
         report.FittingFailures++;
         report.FittingFailuresByKind[kind] = report.FittingFailuresByKind.GetValueOrDefault(kind) + 1;
-        string line = $"{name}: NO creada → {reason}.";
+        // Recuento por motivo para el informe: sin los ids ni las cifras entre paréntesis, que cambian en cada unión.
+        string key = reason.Length == 0 ? "sin motivo" : reason.Split(new[] { " (" }, 2, StringSplitOptions.None)[0].Trim();
+        if (key.Length > 160) key = key.Substring(0, 160) + "…";
+        key = $"{kind}: {key}";
+        report.FittingFailureReasons[key] = report.FittingFailureReasons.GetValueOrDefault(key) + 1;
+        string line = $"{name}: NO creada → {reason}" + (context.Length > 0 ? $" [{context}]" : "") + ".";
         report.Diagnostics.Add(line);
         report.Problems.Add(line);
+    }
+
+    /// <summary>
+    /// Datos para entender por qué Revit no creó una unión: giro, tramos tal como quedaron en Revit, riesgos del codo por
+    /// su geometría (<see cref="ElbowRisks"/>) y las familias que el tipo tiene para esa unión con su rango de tamaños. Es
+    /// solo informe: si algo no se puede leer, se omite.
+    /// </summary>
+    private static string FailureContext(Document doc, BuildPlan plan, Junction joint, IReadOnlyList<MEPCurve?> participants, JunctionKind kind)
+    {
+        var parts = new List<string>();
+        try
+        {
+            var curves = participants.OfType<MEPCurve>().Where(c => c.IsValidObject).ToList();
+            double angle = NetworkBuilder.BendAngleDeg(joint, plan.Network);
+            if (!double.IsNaN(angle)) parts.Add($"giro {angle:0.#}°");
+            if (curves.Count > 0)
+                parts.Add("tramos en Revit " + string.Join(" + ", curves.Select(c => $"{ToMm(AxisOf(c).Length):0} mm {SizeOf(c)}")));
+            if (kind == JunctionKind.Codo && !double.IsNaN(angle))
+            {
+                var risks = ElbowRisks.Of(angle, curves.Select(c => (ToMm(AxisOf(c).Length), SectionMm(c).V)));
+                if (risks.Count > 0) parts.Add("riesgo: " + string.Join(", ", risks));
+            }
+            if (curves.FirstOrDefault() is { } first && doc.GetElement(first.GetTypeId()) is MEPCurveType type)
+            {
+                string rules = RoutingRules(doc, type, kind);
+                if (rules.Length > 0) parts.Add(rules);
+            }
+        }
+        catch (Exception ex) { parts.Add("sin más datos (" + ex.Message + ")"); }
+        return string.Join("; ", parts);
+    }
+
+    /// <summary>Familias de esa unión en las preferencias de enrutamiento del tipo, con su rango de tamaños.</summary>
+    private static string RoutingRules(Document doc, MEPCurveType type, JunctionKind kind)
+    {
+        RoutingPreferenceRuleGroupType group;
+        switch (kind)
+        {
+            case JunctionKind.Codo: group = RoutingPreferenceRuleGroupType.Elbows; break;
+            case JunctionKind.Te: group = RoutingPreferenceRuleGroupType.Junctions; break;
+            case JunctionKind.Cruz: group = RoutingPreferenceRuleGroupType.Crosses; break;
+            case JunctionKind.Transicion: group = RoutingPreferenceRuleGroupType.Transitions; break;
+            default: return "";
+        }
+        // Bandejas y tubos eléctricos tienen sus uniones en parámetros del tipo, no en preferencias de enrutamiento.
+        if (type is not (PipeType or DuctType)) return "";
+        var rpm = type.RoutingPreferenceManager;
+        var rules = new List<string>();
+        for (int i = 0; i < rpm.GetNumberOfRules(group); i++)
+        {
+            var rule = rpm.GetRule(group, i);
+            string family = doc.GetElement(rule.MEPPartId) is FamilySymbol fs ? $"'{fs.FamilyName} : {fs.Name}'" : "(ninguna)";
+            string sizes = "todos los tamaños";
+            for (int k = 0; k < rule.NumberOfCriteria; k++)
+                if (rule.GetCriterion(k) is PrimarySizeCriterion size && ToMm(size.MaximumSize) < 100000)
+                    sizes = $"de {ToMm(size.MinimumSize):0.#} a {ToMm(size.MaximumSize):0.#} mm";
+            rules.Add($"{family} ({sizes})");
+        }
+        return $"tipo '{type.Name}', {kind} en sus preferencias de enrutamiento: " + (rules.Count == 0 ? "ninguna" : string.Join(", ", rules));
+    }
+
+    /// <summary>
+    /// Revit no revisa los errores al cerrar cada subtransacción sino al confirmar la transacción entera, y ahí
+    /// <see cref="WarningDismisser"/> aplica la solución que ofrece Revit, que a veces es BORRAR la pieza. Ya confirmado, se
+    /// comprueba que cada unión contada como creada sigue en el modelo y conectada, y se corrigen los recuentos del informe.
+    /// </summary>
+    internal static void VerifyFittingsAfterCommit(Document doc, BuildReport report)
+    {
+        foreach (var (id, layer, kind) in report.FittingsCreated.ToList())
+        {
+            string where = report.FittingWhere.TryGetValue(id, out var w) ? w : $"Unión {kind} id {id} en capa '{layer}'";
+            if (doc.GetElement(id) is not { IsValidObject: true } element)
+            {
+                report.FittingsCreated.RemoveAll(f => f.Id == id);
+                report.CreatedIds.Remove(id);
+                switch (kind)
+                {
+                    case JunctionKind.Codo: report.Elbows--; break;
+                    case JunctionKind.Te: report.Tees--; break;
+                    case JunctionKind.Cruz: report.Crosses--; break;
+                    case JunctionKind.Transicion: report.Transitions--; break;
+                }
+                if (report.CeilingFittingIds.Remove(id)) report.CeilingElbows--;
+                report.FittingsDeletedOnCommit++;
+                string why = report.ErrorsByElement.TryGetValue(id, out var e) ? e
+                    : "lo hizo al resolver un error de la confirmación (vea «Error de Revit» en PROBLEMAS)";
+                FittingFailed(report, kind, where, "creada, pero Revit la borró al confirmar: " + why);
+                continue;
+            }
+            int loose = EndConnectors(element).Count(c => !c.IsConnected);
+            if (loose == 0) continue;
+            report.FittingsLoose++;
+            string line = $"{where}: sigue en el modelo pero con {loose} extremo(s) sin conectar tras confirmar; revísela.";
+            report.Diagnostics.Add(line);
+            report.Problems.Add(line);
+        }
     }
 
     private static void RecordFitting(BuildReport report, FamilyInstance fitting, string layer, JunctionKind kind)
