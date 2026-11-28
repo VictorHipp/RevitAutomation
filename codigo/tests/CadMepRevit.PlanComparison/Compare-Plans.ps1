@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory)][string]$Antes,
     [Parameter(Mandatory)][string]$Planos,
     [switch]$Calibrar,
@@ -14,8 +14,13 @@ $obj = Join-Path $PSScriptRoot 'obj'
 $proyecto = Join-Path $PSScriptRoot 'CadMepRevit.PlanComparison.csproj'
 $muestra = Join-Path $actual 'samples\bandejas_uniones.dxf'
 $salida = Join-Path $actual 'Pruebas'
-$env:DOTNET_ROOT = Join-Path $env:USERPROFILE '.dotnet'
-$dotnet = Join-Path $env:DOTNET_ROOT 'dotnet.exe'
+# SDK de .NET: DOTNET_ROOT, %USERPROFILE%\.dotnet o el instalado para todos (Program Files, en el PATH).
+$cmd = Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$dotnet = if ($env:DOTNET_ROOT -and (Test-Path (Join-Path $env:DOTNET_ROOT 'dotnet.exe'))) { Join-Path $env:DOTNET_ROOT 'dotnet.exe' }
+          elseif (Test-Path (Join-Path $env:USERPROFILE '.dotnet\dotnet.exe')) { Join-Path $env:USERPROFILE '.dotnet\dotnet.exe' }
+          elseif ($cmd) { $cmd.Source }
+          else { throw 'No se encuentra dotnet. Instale el SDK de .NET 10 (PREPARAR_PC.cmd) y repita.' }
+$env:DOTNET_ROOT = Split-Path -Parent $dotnet
 $env:NuGetAudit = 'false'
 New-Item -ItemType Directory -Force -Path $obj | Out-Null
 New-Item -ItemType Directory -Force -Path $salida | Out-Null
