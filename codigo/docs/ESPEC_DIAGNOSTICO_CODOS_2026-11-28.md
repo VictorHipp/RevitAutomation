@@ -47,7 +47,33 @@ Ahora se copia la lista y se forma la te (principal: los dos trozos; derivación
 | Pruebas del motor | 400 superadas, 0 fallidas (3 nuevas de giro y riesgos, 2 de la te de bajante) | Fuera de Revit |
 | Las pruebas de la te de bajante sin la corrección | 2 fallan (detectan el fallo) | Fuera de Revit |
 | Comparación de planes antes/después con los DXF de `ejemplos` y `samples` | Solo cambia el plano con bajante: 2 → 3 uniones (la te nueva), 0 cambios geométricos | Fuera de Revit |
-| Informe nuevo dentro de Revit | **NO verificado** | Pendiente dentro de Revit |
+| Informe nuevo dentro de Revit | Verificado (ver 7) | Revit 2027.4 |
+
+## 7. Codos de más de 90° y quiebros casi rectos (probado en Revit 2027.4)
+
+Plano sintético `ejemplos/codos/codos_dificiles.dxf` (lo genera `tests/CadMepRevit.Tests/ElbowCaseTests.cs`): 11 casos de
+codo difícil. Proyecto con la plantilla española de fontanería (codo «M_Codo - Soldado - Genérico»).
+
+| Caso | Antes | Ahora |
+|---|---|---|
+| Giro de 135° | Revit lo rechaza: «the angle between them is too small or too large» | Dos codos de 67,5° con 300 mm entre ellos (`NetworkBuilder.SplitSharpTurns`): creados |
+| Quiebro de 3° (línea algo torcida) | Revit lo rechaza (mismo mensaje) | Unión directa sin codo (`Classify`: < 5° y mismo ancho → `EnLinea`): enlazados |
+| 90°, 45°, 30°, extremos a 8 mm, curva dibujada, cambio de diámetro, saneamiento al 2 % | Creados | Creados (pendiente 2 % → 2 %) |
+| Tramos cortos (120 mm con Ø50, 400 mm con Ø160) | «Creados», pero los codos quedan pegados o solapados en 3D | Igual, y el informe los lista en «Codos con riesgo por su geometría» |
+
+Resultado: 11 → 13 codos creados, 2 → 0 no creados. Reglas (constantes con nombre):
+
+- `NetworkBuilder.MaxSingleElbowDeg` = 90,5°: por encima, la esquina se parte en dos codos iguales; no se parte por
+  encima de `MaxSplitTurnDeg` = 170° (casi vuelta atrás) ni si algún tramo es más corto que el recorte + `MinLengthMm`.
+  Entre los dos codos quedan al menos `SplitTurnMinMm` = 300 mm y 3 × ancho. No se aplica a muros.
+- `ElbowRisks.NearlyStraightDeg` = 5°: un quiebro menor del mismo ancho se une sin codo; con cambio de ancho sigue siendo
+  reducción.
+- Después de confirmar, si Revit quita, deja sin longitud o invierte un tramo al encajar las piezas de sus extremos, se
+  lista en «UNIONES» (en esta prueba, ninguno).
+
+Comparación de planes con todos los ejemplos y los cinco botones: solo cambia la esquina de 135° del plano de codos
+difíciles (2 tramos → 3). Pendiente: los tramos cortos solo se avisan (no se corrige la geometría) y no se ha probado en
+Revit 2023–2026.
 
 ## 6. Cómo verificarlo dentro de Revit
 

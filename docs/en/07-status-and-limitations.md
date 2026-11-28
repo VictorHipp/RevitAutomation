@@ -9,7 +9,8 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 400 passed, 0 failed (2026-11-28) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 412 passed, 0 failed (2026-11-28) | Outside Revit |
+| CAD-REV › Tuberías with synthetic drawings (`samples`, `ejemplos/codos/codos_dificiles.dxf`): elbows, tees, reducer, 2 % slope, 135° corner as two elbows, 3° kink without elbow, report diagnostics | 13 of 13 elbows created, 0 failed | Inside Revit 2027.4 (2026-11-28) |
 | Riser in the middle of a pipe: now forms its tee (it used to be left «not allowed») | Plan comparison: only that junction changes, 0 geometric changes | Outside Revit (2026-11-28) |
 | Tool harnesses (tagging, insulation, sheets, region, PDF, plant rooms, shaft, valves) | All passed (≈ 830 logic checks in total with the engine) | Outside Revit |
 | Installer in a scratch folder (`/destino:`) | Installs the versions, removes old add-ins, keeps unrelated ones | Outside Revit |
