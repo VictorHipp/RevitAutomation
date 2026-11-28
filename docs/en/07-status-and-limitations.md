@@ -26,7 +26,7 @@ The 19-11-2026, 25-11-2026 and 27-11-2026 updates still need to be checked insid
 - Cable-tray fittings.
 - 2026-11-27: electrical conduit elbows, tees, crosses and reductions; pipes that cross in the drawing stay straight and unjoined; risers with the diameter of their pipe and «REVISAR» lines for small circles without SUBE/BAJA. Details in `codigo/docs/ESPEC_UNIONES_TUBERIAS_Y_TUBOS_2026-11-27.md`.
 - 2026-11-28: elbow diagnostics in the report (angle, actual runs, risk and the type's families for every fitting not created; fittings Revit deletes on commit, already subtracted; reason summary under «UNIONES»). Details in `codigo/docs/ESPEC_DIAGNOSTICO_CODOS_2026-11-28.md`.
-- Alignment over a moved and rotated linked CAD (`Posición` line in the report).
+- Alignment over a moved and rotated linked CAD: **verified in Revit 2027.4 on 2026-11-28** (link placed centre to centre and rotated 21°: 41 of 42 points fit and everything lands on it). Still to check in 2023–2026.
 - Placement of generic families.
 - The ceiling-following rule: risers with two elbows, rectangular riser alignment, suspended ceilings, slabs in linked models.
 

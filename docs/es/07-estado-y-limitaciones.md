@@ -26,7 +26,7 @@ Las actualizaciones del 19-11-2026, 25-11-2026 y 27-11-2026 aún deben comprobar
 - Uniones de bandeja.
 - 27-11-2026: codos, tes, cruces y reducciones de tubos eléctricos; tubos que se cruzan en el plano quedan rectos y sin unir; bajantes con el diámetro de su tubo y líneas «REVISAR» de círculos pequeños sin SUBE/BAJA. Detalle en `codigo/docs/ESPEC_UNIONES_TUBERIAS_Y_TUBOS_2026-11-27.md`.
 - 28-11-2026: diagnóstico de codos en el informe (giro, tramos reales, riesgo y familias del tipo en cada unión no creada; uniones que Revit borra al confirmar, ya descontadas; resumen de motivos en «UNIONES»). Detalle en `codigo/docs/ESPEC_DIAGNOSTICO_CODOS_2026-11-28.md`.
-- Alineación sobre un CAD vinculado movido y girado (línea `Posición` del informe).
+- Alineación sobre un CAD vinculado movido y girado: **verificada en Revit 2027.4 el 28-11-2026** (vínculo «centro a centro» y girado 21°: 41 de 42 puntos encajan y todo queda encima). Falta en 2023–2026.
 - Colocación de familias genéricas.
 - Regla «sigue el techo»: subidas con dos codos, alineación de subidas rectangulares, falsos techos, forjados de modelos vinculados.
 
