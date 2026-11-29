@@ -278,7 +278,10 @@ public static class ModelReport
         Section("Colocación", report.PlacementNotes, 20);
         Section("Plan", plan.Warnings.Concat(auto.Notices).ToList(), 40);
         Section("Revit (uniones, tamaños, conexiones…)", report.Problems, 100);
-        Section("Lectura del CAD", drawing.Warnings, 20);
+        // Los botones de bloques no usan líneas: el aviso de que el plano no tiene ninguna no les dice nada.
+        Section("Lectura del CAD", plan.Scope is ModelScope.Luminarias or ModelScope.EquiposPci
+            ? drawing.Warnings.Where(w => !w.StartsWith("No se encontró ninguna línea", StringComparison.Ordinal)).ToList()
+            : drawing.Warnings, 20);
         if (plan.Layers.Count > 0)
             sb.AppendLine("  Medidas: las cotas DIMENSION y los rótulos asociados se aplican al modelar.");
         sb.AppendLine();

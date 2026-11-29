@@ -398,6 +398,10 @@ public static class LooseFixtures
         @"CONSULTA\w*|BOX|CABINA\w*|MODULO\w*|UNIDAD\w*|LOCAL|LOCALES|VIVIENDA\w*|APARTAMENTO\w*|ESTANCIA\w*|ZONA|ZONAS|PUESTO\w*|TIPO)([^A-Z]|$)",
         RegexOptions.Compiled);
 
+    /// <summary>Bloques con luminarias dentro (plantas enteras, habitaciones o zonas tipo): sus luminarias se colocan una a una.</summary>
+    public static HashSet<string> Containers(CadDrawing d) =>
+        d.FixtureShapes.Select(s => s.Group).Where(g => g.Length > 0).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Planta (bloque) que va en el nivel, si hay varias y una se llama como él; null si no hay que elegir o no se sabe.</summary>
     public static string? FloorForLevel(IReadOnlyList<FixtureGroup> groups, string levelName)
     {

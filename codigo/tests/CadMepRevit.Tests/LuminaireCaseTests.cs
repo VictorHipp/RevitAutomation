@@ -177,6 +177,10 @@ public static class LuminaireCaseTests
         check(groups.Count == 2 && groups.All(g => !g.IsFloor),
             "Luminarias: las habitaciones tipo no se toman por plantas (no se pregunta cuál) → " +
             string.Join("; ", groups.Select(g => $"'{g.Name}' {(g.IsFloor ? "planta" : "zona")} ({g.Reason})")));
+        var asked = Unrecognized.Blocks(drawing, k);
+        check(!asked.Any(b => b.Block.StartsWith("HAB", StringComparison.Ordinal)),
+            "Luminarias: no se pregunta «¿Qué es esto?» por los bloques de habitación (sus luminarias se colocan una a una) → " +
+            (asked.Count == 0 ? "no se pregunta nada" : string.Join(", ", asked.Select(b => b.Block))));
         var kept = LooseFixtures.Keep(fixtures, groups, LooseFixtures.FloorForLevel(groups, "Planta baja"));
         check(kept.Count(f => f.Group.Length > 0) == 5 && !groups.Any(g => g.IsFloor),
             $"Luminarias: se colocan las 5 de las habitaciones tipo ({kept.Count(f => f.Group.Length > 0)})");

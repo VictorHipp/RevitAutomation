@@ -48,7 +48,10 @@ en mm. La misma prueba escribe además `luminarias_plantas.dxf` (dos plantas ent
    plantas y el nivel no dice cuál, el cuadro de elegir planta tiene además «Todas: son zonas de esta misma planta».
 5. Informe: decisiones «Bloques con luminarias dentro que son habitaciones o zonas…», «Bloques dinámicos: …» y «Bloques en
    simetría: …».
-6. Analizador: `Analizar-Codos.ps1 -Boton Luminarias` (o `EquiposPci`) lista cada bloque con su nombre real, punto de
+6. Los bloques con luminarias dentro ya no salen en «¿Qué es esto?» (`Unrecognized.Blocks`, `LooseFixtures.Containers`)
+   ni como «no se reconoce su función»: el informe dice que sus luminarias se colocan una a una. En Luminarias y Equipos y
+   PCI no se avisa de que el plano no tiene líneas (esos botones no las usan).
+7. Analizador: `Analizar-Codos.ps1 -Boton Luminarias` (o `EquiposPci`) lista cada bloque con su nombre real, punto de
    colocación, giro, simetría y huella; los bloques contenedores (planta o zona y por qué); qué se coloca y qué no.
    `Compare-Plans.ps1` usa la misma clasificación de plantas y zonas (con reflexión, para que la copia «antes» compile).
 
@@ -56,9 +59,11 @@ en mm. La misma prueba escribe además `luminarias_plantas.dxf` (dos plantas ent
 
 | Comprobación | Resultado | Dónde |
 |---|---|---|
-| Pruebas del motor | 432 superadas (15 nuevas), 0 fallidas | Fuera de Revit |
+| Pruebas del motor | 433 superadas (16 nuevas), 0 fallidas | Fuera de Revit |
 | Comparación de planes (todos los ejemplos y los planos que generan las pruebas, los cinco botones; 255 combinaciones) | Solo cambia `luminarias_dificiles.dxf`: el bloque dinámico pasa a luminaria y se colocan 14 bloques en vez de 12. Las luminarias dibujadas con líneas y las plantas en bloques, idénticas | Fuera de Revit |
-| `Analizar-Codos.ps1 -Boton Luminarias` con `luminarias_dificiles.dxf` | 15 bloques, cada uno en su sitio; 2 en simetría; 1 dinámico; 2 zonas | Fuera de Revit |
+| `Analizar-Codos.ps1 -Boton Luminarias` con `luminarias_dificiles.dxf` | 14 bloques (13 luminarias y el interruptor), cada uno en su sitio; 2 en simetría; 1 dinámico; 2 zonas | Fuera de Revit |
+| `luminarias_dificiles.dxf`, botón Luminarias | 14 colocados (6 paneles con «M_Luminarias empotradas lisas» y 8 marcadores 3D: el proyecto no tiene familias de esos bloques); el aplique en (24000, 0), las 5 luminarias de las habitaciones tipo en su sitio (también las de la girada) | Revit 2027.4 (plantilla eléctrica) |
+| Lo mismo, «¿Qué es esto?» | Preguntaba por «HAB TIPO A» y «HAB TIPO B»; arreglado después (punto 6), comprobado fuera de Revit | Revit 2027.4 / fuera de Revit |
 
 ## 5. Pendiente
 
