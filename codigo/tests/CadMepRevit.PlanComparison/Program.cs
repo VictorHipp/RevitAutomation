@@ -73,24 +73,39 @@ if (args is ["inspect", var inspectPath, var button, var fragment])
 #if ELBOW_ANALYSIS
 if (args is ["codos", var elbowPath, .. var rest])
 {
-    // Codos que el botón Tuberías intentará crear (planificador real, catálogo simulado): giro, tramos y riesgo en Revit.
-    // Lo usa Analizar-Codos.ps1. Solo escribe en la consola.
+    // Uniones que un botón intentará crear (planificador real, catálogo simulado): codos con su giro y riesgo,
+    // reducciones con la medida a cada lado y el desplazamiento de los ejes, huecos sin cerrar y encuentros no admitidos.
+    // Lo usa Analizar-Codos.ps1 (-Boton Tuberias | Conductos | Bandejas). Solo escribe en la consola.
     int show = rest.Length > 0 && int.TryParse(rest[0], out int count) ? count : 40;
+    var scope = rest.Length > 1 ? Enum.Parse<ModelScope>(rest[1], ignoreCase: true) : ModelScope.Tuberias;
     var catalog = new RevitCatalog();
     var level = catalog.Levels.Single(l => l.Name == "Planta baja");
-    var result = AutoPlanner.Create(ReadDrawing(elbowPath), catalog, level, ModelScope.Tuberias);
-    Console.WriteLine($"=== {Path.GetFileName(elbowPath)} · botón Tuberías ===");
+    var result = AutoPlanner.Create(ReadDrawing(elbowPath), catalog, level, scope);
+    Console.WriteLine($"=== {Path.GetFileName(elbowPath)} · botón {scope} ===");
     if (result.Plan is not { } plan) { Console.WriteLine("  Nada que modelar: " + result.Error); return 0; }
     var net = plan.Network;
-    bool IsPipe(string layer) => plan.Layers.TryGetValue(layer, out var lp) && lp.Kind == MepKind.Tuberia;
-    double Diameter(int segment) => plan.RisersBySegment.TryGetValue(segment, out var riser) ? riser.NominalMm ?? riser.OuterMm
-        : plan.SegmentSizes.TryGetValue(segment, out var size) ? size.ValueMm
-        : net.Segments[segment].WidthMm ?? plan.Layers[net.Segments[segment].Layer].SizeMm;
+    bool IsTarget(string layer) => plan.Layers.TryGetValue(layer, out var lp) && scope switch
+    {
+        ModelScope.Tuberias => lp.Kind == MepKind.Tuberia,
+        ModelScope.Conductos => lp.Kind == MepKind.Conducto,
+        ModelScope.Bandejas => lp.Kind is MepKind.Bandeja or MepKind.TuboElectrico,
+        _ => false
+    };
+    (double W, double? H) Size(int segment)
+    {
+        if (plan.RisersBySegment.TryGetValue(segment, out var riser)) return (riser.NominalMm ?? riser.OuterMm, null);
+        if (plan.SegmentSizes.TryGetValue(segment, out var size)) return (size.ValueMm, size.HeightMm);
+        var lp = plan.Layers[net.Segments[segment].Layer];
+        return (net.Segments[segment].WidthMm ?? lp.SizeMm, lp.HeightMm > 0 ? lp.HeightMm : null);
+    }
+    string Label(int segment) => Size(segment) is var (w, h) && h is double hh ? $"{w:0}x{hh:0}" : $"Ø{Size(segment).W:0}";
+    double Diameter(int segment) => Size(segment).W;
     // Una bajante o montante es un punto en planta: su largo es su altura (cotas supuestas de PipeRisers).
     double Length(int segment) => plan.RisersBySegment.TryGetValue(segment, out var riser)
         ? Math.Abs(riser.End.Z - riser.Base.Z) : net.Segments[segment].Length;
-    var pipeJoints = net.Junctions.Where(j => IsPipe(j.Layer)).ToList();
-    var elbows = pipeJoints.Where(j => j.Kind == JunctionKind.Codo).Select(j =>
+    P3 EndPoint((int Segment, bool AtStart) e) => e.AtStart ? net.Segments[e.Segment].Start : net.Segments[e.Segment].End;
+    var joints = net.Junctions.Where(j => IsTarget(j.Layer)).ToList();
+    var elbows = joints.Where(j => j.Kind == JunctionKind.Codo).Select(j =>
     {
         // El giro con una vertical no se ve en planta: con bajante es un codo de 90°.
         bool vertical = j.Ends.Any(e => plan.RisersBySegment.ContainsKey(e.Segment));
@@ -98,9 +113,13 @@ if (args is ["codos", var elbowPath, .. var rest])
         var legs = j.Ends.Select(e => (Length: Length(e.Segment), Diameter: Diameter(e.Segment))).ToList();
         return (Joint: j, Angle: angle, Legs: legs, Risks: ElbowRisks.Of(angle, legs), Vertical: vertical);
     }).ToList();
-    Console.WriteLine($"  Tramos de tubería: {net.Segments.Count(s => IsPipe(s.Layer))}; codos: {elbows.Count}; " +
-        $"tes: {pipeJoints.Count(j => j.Kind == JunctionKind.Te)}; encuentros de 4: {pipeJoints.Count(j => j.Ends.Count == 4)}; " +
-        $"no admitidos: {pipeJoints.Count(j => j.Kind == JunctionKind.NoAdmitida)}.");
+    Console.WriteLine($"  Tramos: {net.Segments.Count(s => IsTarget(s.Layer))}; codos: {elbows.Count}; " +
+        $"tes: {joints.Count(j => j.Kind == JunctionKind.Te)}; cruces: {joints.Count(j => j.Kind == JunctionKind.Cruz)}; " +
+        $"reducciones: {joints.Count(j => j.Kind == JunctionKind.Transicion)}; en línea sin pieza: {joints.Count(j => j.Kind == JunctionKind.EnLinea)}; " +
+        $"no admitidos: {joints.Count(j => j.Kind == JunctionKind.NoAdmitida)}.");
+    foreach (var seg in net.Segments.Where(s => IsTarget(s.Layer)).OrderBy(s => s.Start.X).ThenBy(s => s.Start.Y).Take(show))
+        Console.WriteLine($"    tramo {seg.Index} '{seg.Layer}': {seg.Start} → {seg.End} ({seg.Length:0} mm) {Label(seg.Index)}" +
+            (plan.SegmentSizes.TryGetValue(seg.Index, out var sz) ? $" [{sz.Source}]" : seg.WidthMm is double dw ? $" [dibujado {dw:0}]" : " [capa]"));
     Console.WriteLine("  Giro de los codos: " + string.Join(", ", ElbowRisks.AngleBands.Select(b =>
         $"{b.Label}: {elbows.Count(e => e.Angle >= b.From && e.Angle < b.To)}")) + ".");
     foreach (var group in elbows.SelectMany(e => e.Risks).GroupBy(r => r).OrderByDescending(g => g.Count()))
@@ -109,23 +128,24 @@ if (args is ["codos", var elbowPath, .. var rest])
     foreach (var e in elbows.Where(e => e.Risks.Count > 0).OrderBy(e => e.Joint.Point.X).ThenBy(e => e.Joint.Point.Y).Take(show))
         Console.WriteLine($"    {e.Joint.Point} capa '{e.Joint.Layer}': giro {e.Angle:0.#}°{(e.Vertical ? " (con bajante)" : "")}, tramos " +
             string.Join(" + ", e.Legs.Select(l => $"{l.Length:0} mm (Ø{l.Diameter:0.#})")) + " → " + string.Join("; ", e.Risks));
-    var openCorners = net.Gaps.Where(g => !g.Closed && g.Kind == GapKind.Esquina && IsPipe(g.Layer)).ToList();
-    Console.WriteLine($"  Esquinas sin cerrar (codos perdidos): {openCorners.Count}.");
-    foreach (var g in openCorners.Take(show))
-        Console.WriteLine($"    {g.Point} capa '{g.Layer}': hueco de {g.ExtensionMm:0} mm, {g.Rejection ?? "supera el límite"}.");
-    if (Environment.GetEnvironmentVariable("CADMEP_DEPURAR") == "1")
-        foreach (var j in pipeJoints.Where(j => j.Kind == JunctionKind.NoAdmitida))
-        {
-            foreach (var e in j.Ends)
-                Console.WriteLine($"      DEPURAR {j.Point}: tramo {e.Segment} inicio={e.AtStart} dir {net.Segments[e.Segment].Direction} " +
-                    $"pendiente {(plan.Slopes?.Pipes.TryGetValue(e.Segment, out var sp) == true ? $"{sp.Start} → {sp.End}" : "sin")}");
-            foreach (var r in plan.RisersBySegment.Values.Where(r => PipeNetworks.InPlan(r.Base).DistanceTo(j.Point) < 20))
-                Console.WriteLine($"      DEPURAR bajante base {r.Base} fin {r.End} unida a {r.AttachedSegment} en {r.Along}");
-        }
-    foreach (var j in pipeJoints.Where(j => j.Kind == JunctionKind.NoAdmitida).Take(show))
+    foreach (var j in joints.Where(j => j.Kind is JunctionKind.Transicion or JunctionKind.EnLinea).Take(show))
+    {
+        var ends = j.Ordered.Count == 2 ? j.Ordered : j.Ends;
+        double gap = ends.Count == 2 ? EndPoint(ends[0]).DistanceTo(EndPoint(ends[1])) : 0;
+        Console.WriteLine($"    {(j.Kind == JunctionKind.Transicion ? "Reducción" : "En línea")} {j.Point} capa '{j.Layer}': " +
+            string.Join(" → ", ends.Select(e => Label(e.Segment))) + $", extremos a {gap:0.#} mm" +
+            (j.Note.Length > 0 ? $" ({j.Note})" : "") + ".");
+    }
+    var open = net.Gaps.Where(g => !g.Closed && IsTarget(g.Layer)).ToList();
+    Console.WriteLine($"  Huecos sin cerrar: {open.Count} ({string.Join(", ", open.GroupBy(g => g.Kind).Select(g => $"{g.Key} {g.Count()}"))}).");
+    foreach (var g in open.Take(show))
+        Console.WriteLine($"    {g.Kind} {g.Point} capa '{g.Layer}': {g.ExtensionMm:0} mm, {g.Rejection ?? "supera el límite"}.");
+    foreach (var j in joints.Where(j => j.Kind == JunctionKind.NoAdmitida).Take(show))
         Console.WriteLine($"    No admitido {j.Point} capa '{j.Layer}': {j.Note} Tramos: " + string.Join(" + ", j.Ends.Select(e =>
             plan.RisersBySegment.ContainsKey(e.Segment) ? $"bajante Ø{Diameter(e.Segment):0.#}"
-                : $"{net.Segments[e.Segment].Length:0} mm Ø{Diameter(e.Segment):0.#} hacia {(e.AtStart ? net.Segments[e.Segment].End : net.Segments[e.Segment].Start)}")));
+                : $"{net.Segments[e.Segment].Length:0} mm {Label(e.Segment)} hacia {(e.AtStart ? net.Segments[e.Segment].End : net.Segments[e.Segment].Start)}")));
+    foreach (var note in result.Notices.Concat(plan.Warnings).Where(n => n.Contains("onduct") || n.Contains("transici") || n.Contains("reducc")).Take(10))
+        Console.WriteLine("  Nota: " + note);
     return 0;
 }
 #endif

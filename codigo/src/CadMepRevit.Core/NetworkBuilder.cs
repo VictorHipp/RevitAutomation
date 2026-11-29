@@ -206,7 +206,7 @@ public static class NetworkBuilder
         {
             result.Junctions.Clear();
             foreach (var group in result.Segments.GroupBy(x => x.Layer, StringComparer.OrdinalIgnoreCase))
-            foreach (var cluster in ClusterEnds(group.ToList(), tol))
+            foreach (var cluster in LinkEccentricEnds(ClusterEnds(group.ToList(), tol), result.Segments, cosTol, tol))
             {
                 if (cluster.Ends.Count < 2) continue;
                 Classify(cluster, result.Segments, cosTol);
@@ -696,6 +696,73 @@ public static class NetworkBuilder
             clusters.Add(j);
         }
         return clusters;
+    }
+
+    /// <summary>
+    /// Reducción EXCÉNTRICA a doble línea (una cara enrasada): los dos tramos son paralelos y de distinto ancho, sus extremos
+    /// libres están a la misma altura del recorrido y separados de lado como mucho la mitad de la diferencia de anchos
+    /// (lo que se desplaza el eje). Esos dos extremos se juntan en un encuentro, que <see cref="Classify"/> hace transición;
+    /// así los dos ejes siguen rectos (ver OutlineDetector) y Revit pone la reducción entre ellos.
+    /// </summary>
+    private static List<Junction> LinkEccentricEnds(List<Junction> clusters, List<NetSegment> segs, double cosTol, double tol)
+    {
+        var free = clusters.Where(c => c.Ends.Count == 1).ToList();
+        var used = new HashSet<Junction>();
+        foreach (var a in free)
+        {
+            if (used.Contains(a)) continue;
+            var (ia, aStart) = a.Ends[0];
+            var sa = segs[ia];
+            if (sa.WidthMm is not double wa) continue;
+            P3 pa = aStart ? sa.Start : sa.End, da = OutDir(sa, aStart);
+            foreach (var b in free)
+            {
+                if (b == a || used.Contains(b)) continue;
+                var (ib, bStart) = b.Ends[0];
+                var sb = segs[ib];
+                if (ib == ia || sb.WidthMm is not double wb || Math.Abs(wa - wb) <= 0.5) continue;
+                if (da.Dot(OutDir(sb, bStart)) > -cosTol) continue;          // paralelos y enfrentados
+                var v = (bStart ? sb.Start : sb.End) - pa;
+                double along = Math.Abs(v.Dot(da));
+                double lateral = (v - da * v.Dot(da)).Length;
+                if (along > tol || lateral <= tol || lateral > Math.Abs(wa - wb) / 2 + tol) continue;
+                var joint = new Junction { Point = pa + v * 0.5, Layer = a.Layer };
+                joint.Ends.Add(a.Ends[0]);
+                joint.Ends.Add(b.Ends[0]);
+                used.Add(a); used.Add(b);
+                clusters.Remove(a); clusters.Remove(b);
+                clusters.Add(joint);
+                break;
+            }
+        }
+        return clusters;
+    }
+
+    /// <summary>
+    /// Parte un tramo en el punto (proyectado sobre su eje) y deja entre los dos trozos un encuentro en línea, que
+    /// <see cref="ReclassifySizes"/> hará transición si las medidas difieren. Lo usa el planificador cuando dos rótulos
+    /// distintos de un mismo tramo indican un cambio de medida que no se ve en planta (el alto de un conducto).
+    /// Devuelve el número del trozo nuevo (el del extremo final).
+    /// </summary>
+    public static int SplitSegment(NetworkResult network, int index, P3 at)
+    {
+        var seg = network.Segments[index];
+        double t = Math.Clamp(ProjectToSegment(at, seg.Start, seg.End).T, 0, 1);
+        var point = seg.Start + (seg.End - seg.Start) * t;
+        var piece = new NetSegment { Index = network.Segments.Count, Layer = seg.Layer, Start = point, End = seg.End, WidthMm = seg.WidthMm };
+        seg.End = point;
+        network.Segments.Add(piece);
+        // Lo que llegaba al extremo final del tramo llega ahora al del trozo nuevo.
+        foreach (var j in network.Junctions)
+            foreach (var list in new[] { j.Ends, j.Ordered })
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] == (index, false)) list[i] = (piece.Index, false);
+        var joint = new Junction { Point = point, Layer = seg.Layer, Kind = JunctionKind.EnLinea };
+        joint.Ends.Add((index, false));
+        joint.Ends.Add((piece.Index, true));
+        joint.Ordered = joint.Ends.ToList();
+        network.Junctions.Add(joint);
+        return piece.Index;
     }
 
     private static bool SameWidth(NetSegment a, NetSegment b) =>

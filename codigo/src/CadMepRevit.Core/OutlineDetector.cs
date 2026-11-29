@@ -937,13 +937,21 @@ public static class OutlineDetector
             Axis a = axes[i], b = axes[j];
             bool aS = aS0, bS = bS0;
             if ((aS ? !a.FreeS : !a.FreeE) || (bS ? !b.FreeS : !b.FreeE)) continue;
-            // El punto de unión se toma sobre el eje del tramo MÁS LARGO (se queda recto); el otro se desvía lo mínimo.
+            // El punto de unión se toma sobre el eje del tramo MÁS LARGO, a mitad del hueco.
             if (b.Len > a.Len) { (a, b) = (b, a); (aS, bS) = (bS, aS); }
             var pa = aS ? a.S : a.E; var pb = bS ? b.S : b.E;
             var da = aS ? a.Dir * -1 : a.Dir;
-            var mid = pa + da * ((pb - pa).Dot(da) * 0.5);
+            var v = pb - pa;
+            var mid = pa + da * (v.Dot(da) * 0.5);
+            // Desvío lateral del otro eje. Centrados (casi): los dos acaban en el mismo punto, como siempre. Reducción
+            // EXCÉNTRICA (una cara enrasada): cada eje sigue RECTO y los dos extremos quedan a la misma altura del recorrido,
+            // separados lo que se desvía el eje; NetworkBuilder los une con una transición. Antes el extremo del otro se
+            // llevaba al eje del largo y todo ese tramo quedaba torcido (y Revit no podía poner la reducción).
+            var side = v - da * v.Dot(da);
+            bool centred = side.Length <= Math.Max(tol, 0.05 * Math.Min(a.W, b.W));
+            var other = centred ? mid : mid + side;
             if (aS) { a.S = mid; a.FreeS = false; } else { a.E = mid; a.FreeE = false; }
-            if (bS) { b.S = mid; b.FreeS = false; } else { b.E = mid; b.FreeE = false; }
+            if (bS) { b.S = other; b.FreeS = false; } else { b.E = other; b.FreeE = false; }
             result.GapsClosed += 2;
         }
     }
