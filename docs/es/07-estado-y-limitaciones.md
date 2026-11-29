@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 412 superadas, 0 fallidas (28-11-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 416 superadas, 0 fallidas (29-11-2026) | Fuera de Revit |
+| CAD-REV › Conductos con `ejemplos/conductos/conductos_dificiles.dxf` (doble línea): reducción concéntrica, EXCÉNTRICA, solo de alto, rectangular → redonda, te con reducción, codos, conductos redondos | 7 codos, 1 te y 7 reducciones creadas, 0 fallidas | Dentro de Revit 2027.4 (29-11-2026) |
 | CAD-REV › Tuberías con planos sintéticos (`samples`, `ejemplos/codos/codos_dificiles.dxf`): codos, tes, reducción, pendiente 2 %, esquina de 135° en dos codos, quiebro de 3° sin codo, diagnóstico del informe | 13 de 13 codos creados, 0 fallidos | Dentro de Revit 2027.4 (28-11-2026) |
 | Bajante en mitad de un tubo: ahora forma su te (antes quedaba «no admitida») | Comparación de planes: solo cambia esa unión, 0 cambios geométricos | Fuera de Revit (28-11-2026) |
 | Pruebas de las herramientas (etiquetado, aislamiento, planos, región, PDF, salas, patinillo, llaves) | Todas superadas (≈ 830 comprobaciones de lógica en total con el motor) | Fuera de Revit |
@@ -36,7 +37,7 @@ Revise `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados
 
 - Solo se lee el **espacio modelo**. Los arcos y las polilíneas curvas se aproximan por cuerdas. Las XREF sin cargar se avisan, no se leen.
 - Las uniones dependen de las preferencias de enrutamiento del tipo; Revit puede rechazar tramos más cortos que la pieza.
-- Una transición descentrada (los ejes ni se cortan ni están alineados) queda sin unir.
+- Una reducción excéntrica (ejes paralelos desplazados como mucho la mitad de la diferencia de anchos) se une; otra transición descentrada (los ejes ni se cortan ni son paralelos) queda sin unir.
 - Los encuentros de cuatro tuberías los resuelve el técnico (los tubos eléctricos sí llevan cruz desde el 27-11-2026).
 - Las uniones necesitan familias: si el tipo del proyecto no tiene piezas y no hay biblioteca ni las 12 familias de reserva, no se crea ninguna (PREPARAR_PC y CREAR_INSTALADOR avisan si faltan).
 - Las reducciones de saneamiento son concéntricas (la excéntrica necesita una familia que no hay).

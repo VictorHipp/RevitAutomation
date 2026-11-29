@@ -29,7 +29,7 @@ Pase una carpeta temporal dentro de `obj` para que los DWG/DXF y los informes de
 | `CeilingTests.cs` | Perfil «sigue el techo» |
 | `PipeOutlineTests.cs` | Tuberías a doble línea exportadas de Revit (cruces, restos de testa, parejas de bordes, cuerpos de pieza) y bajantes dibujadas con círculos |
 
-Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **412 comprobaciones superadas, 0 fallidas** (28-11-2026).
+Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **416 comprobaciones superadas, 0 fallidas** (29-11-2026).
 
 `tests/CadMepRevit.SlopeTests` es un programa anterior de pruebas de pendientes, también incluido en la solución.
 
@@ -71,14 +71,14 @@ Con Git, una copia cómoda de la versión anterior es un checkout limpio del com
 
 ## 6.4 Analizar los codos de un plano sin Revit
 
-`tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1` pasa un plano (o una carpeta de planos) por el planificador real del botón **Tuberías** y muestra, sin abrir Revit:
+`tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1` pasa un plano (o una carpeta de planos) por el planificador real de un botón (`-Boton Tuberias`, por defecto, `Conductos` o `Bandejas`) y muestra, sin abrir Revit, los tramos con su medida, las reducciones con la medida a cada lado y además:
 
 - cuántos codos, tes y encuentros de 4 tubos habrá, y el giro de los codos por intervalos;
 - los codos con **riesgo de fallar en Revit** (`Core/ElbowRisks.cs`): casi rectos (menos de 5°, normalmente una línea algo torcida en el CAD), de más de 90° y con un tramo corto para la pieza (menos de 3 × Ø, mínimo 150 mm), con su posición;
 - las esquinas sin cerrar (codos perdidos) y los encuentros no admitidos, con sus tramos.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <plano.dwg o carpeta> [-Mostrar 40]
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <plano.dwg o carpeta> [-Boton Conductos] [-Mostrar 40]
 ```
 
 Solo escribe en la consola: no guarda nada del plano.

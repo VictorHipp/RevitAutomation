@@ -29,7 +29,7 @@ Pass a scratch folder under `obj` so generated DWG/DXF files and slope reports d
 | `CeilingTests.cs` | Ceiling-following profile |
 | `PipeOutlineTests.cs` | Double-line pipes exported from Revit (crossings, end-cap remnants, edge pairs, drawn fitting bodies) and risers drawn as circles |
 
-Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **412 checks passed, 0 failed** (28-11-2026).
+Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **416 checks passed, 0 failed** (29-11-2026).
 
 `tests/CadMepRevit.SlopeTests` is an older standalone slope test program, also in the solution.
 
@@ -71,14 +71,14 @@ With Git, a convenient backup is a clean checkout of the previous commit: `git w
 
 ## 6.4 Analysing a drawing's elbows without Revit
 
-`tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1` runs a drawing (or a folder of drawings) through the real planner of the **Tuberías** button and prints, without opening Revit:
+`tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1` runs a drawing (or a folder of drawings) through the real planner of a button (`-Boton Tuberias`, the default, `Conductos` or `Bandejas`) and prints, without opening Revit, the runs with their size, the reducers with the size on each side, and also:
 
 - how many elbows, tees and four-pipe encounters there will be, and the elbow angles by band;
 - the elbows **at risk of failing in Revit** (`Core/ElbowRisks.cs`): nearly straight (under 5°, usually a slightly crooked CAD line), over 90°, and with a leg too short for the fitting (under 3 × Ø, at least 150 mm), with their position;
 - open corners (missing elbows) and rejected encounters, with their runs.
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <drawing.dwg or folder> [-Mostrar 40]
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <drawing.dwg or folder> [-Boton Conductos] [-Mostrar 40]
 ```
 
 It only writes to the console: nothing from the drawing is saved.
