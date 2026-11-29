@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 416 superadas, 0 fallidas (29-11-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 417 superadas, 0 fallidas (29-11-2026) | Fuera de Revit |
+| CAD-REV › Bandejas con `ejemplos/bandejas/bandejas_dificiles.dxf`: bandejas a doble línea (codos a inglete y con arcos, te, cruz, reducciones concéntrica, excéntrica y solo de alto, 45°, 135°) y tubos eléctricos (codo, te, cruz, Ø32 → Ø25) | 8 codos, 2 tes, 2 cruces y 4 reducciones creadas, 0 fallidas | Dentro de Revit 2027.4 (29-11-2026) |
 | CAD-REV › Conductos con `ejemplos/conductos/conductos_dificiles.dxf` (doble línea): reducción concéntrica, EXCÉNTRICA, solo de alto, rectangular → redonda, te con reducción, codos, conductos redondos | 7 codos, 1 te y 7 reducciones creadas, 0 fallidas | Dentro de Revit 2027.4 (29-11-2026) |
 | CAD-REV › Tuberías con planos sintéticos (`samples`, `ejemplos/codos/codos_dificiles.dxf`): codos, tes, reducción, pendiente 2 %, esquina de 135° en dos codos, quiebro de 3° sin codo, diagnóstico del informe | 13 de 13 codos creados, 0 fallidos | Dentro de Revit 2027.4 (28-11-2026) |
 | Bajante en mitad de un tubo: ahora forma su te (antes quedaba «no admitida») | Comparación de planes: solo cambia esa unión, 0 cambios geométricos | Fuera de Revit (28-11-2026) |
