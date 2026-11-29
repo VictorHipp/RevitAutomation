@@ -4,13 +4,15 @@
     # Cuántos elementos de cada lista se muestran con su posición (los recuentos son siempre de todos).
     [int]$Mostrar = 40,
     # Botón de CAD-REV cuyo plan se analiza.
-    [ValidateSet('Tuberias', 'Conductos', 'Bandejas')][string]$Boton = 'Tuberias'
+    [ValidateSet('Tuberias', 'Conductos', 'Bandejas', 'Luminarias', 'EquiposPci')][string]$Boton = 'Tuberias'
 )
 
 # Analiza FUERA DE REVIT las uniones que un botón de CAD-REV intentará crear en un plano: los tramos con su medida, los
 # codos con su giro, la longitud de sus dos tramos y su diámetro o ancho (y los que tienen riesgo de fallar en Revit: casi
 # rectos, de más de 90°, tramos cortos para la pieza), las reducciones con la medida a cada lado, los huecos sin cerrar y
 # los encuentros que no se pueden unir.
+# Con -Boton Luminarias o EquiposPci, los bloques: nombre real (también de los bloques dinámicos), punto, giro, simetría y
+# huella de cada uno; qué bloques con luminarias dentro son plantas enteras o habitaciones / zonas; qué se coloca y qué no.
 # Usa el planificador real (AutoPlanner) con el catálogo simulado de la comparación de planes: no necesita Revit.
 # No guarda nada del plano: solo escribe en la consola.
 

@@ -26,12 +26,7 @@ if (args is ["snapshot", var folder, var output, var sample])
             if (scope == ModelScope.Luminarias)
             {
                 var fixtures = LooseFixtures.Find(drawing, k);
-                var groups = LooseFixtures.Groups(fixtures);
-                if (groups.Count > 1)
-                {
-                    string selected = LooseFixtures.GroupForLevel(groups, level.Name) ?? groups[0];
-                    fixtures = fixtures.Where(f => f.Group.Length == 0 || f.Group == selected).ToList();
-                }
+                fixtures = FixturesForLevel(drawing, fixtures, k, level.Name);
                 if (fixtures.Count > 0) LooseFixtures.AddAsBlocks(drawing, fixtures, k);
             }
             plans.Add($"{name} | {scope}", Sign(drawing, AutoPlanner.Create(drawing, catalog, level, scope), layerClasses));
@@ -80,6 +75,61 @@ if (args is ["codos", var elbowPath, .. var rest])
     var scope = rest.Length > 1 ? Enum.Parse<ModelScope>(rest[1], ignoreCase: true) : ModelScope.Tuberias;
     var catalog = new RevitCatalog();
     var level = catalog.Levels.Single(l => l.Name == "Planta baja");
+    if (scope is ModelScope.Luminarias or ModelScope.EquiposPci)
+    {
+        // Botones de bloques: cómo se lee cada bloque (nombre real, punto, giro, simetría, huella), qué bloques con
+        // luminarias dentro son plantas o zonas, qué se coloca y qué no, y dónde.
+        var drawing = ReadDrawing(elbowPath);
+        double k = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
+        Console.WriteLine($"=== {Path.GetFileName(elbowPath)} · botón {scope} ===");
+        var model = drawing.Blocks.Where(b => b.EntityIndex >= 0).ToList();
+        Console.WriteLine($"  Bloques del plano: {model.Count} inserciones; {model.Count(b => b.Mirrored)} en simetría; " +
+            $"{model.Count(b => b.SourceBlockName != null)} dinámicos («*U…» con su bloque original).");
+        if (scope == ModelScope.Luminarias)
+        {
+            var fixtures = LooseFixtures.Find(drawing, k);
+            var groups = LooseFixtures.ClassifyGroups(drawing, fixtures, k);
+            foreach (var g in groups)
+                Console.WriteLine($"  Bloque con luminarias dentro '{g.Name}': {(g.IsFloor ? "PLANTA" : "zona")} ({g.Reason}), " +
+                    $"{g.Inserts} inserciones, {g.Fixtures} luminarias, ocupa {g.SizeMm / 1000:0.#} m.");
+            if (LooseFixtures.NeedsFloorChoice(groups))
+            {
+                string? chosen = LooseFixtures.FloorForLevel(groups, level.Name);
+                Console.WriteLine(chosen is null ? $"  Varias plantas: en Revit se pregunta cuál va en el nivel '{level.Name}' (aquí, la primera)."
+                                                 : $"  Varias plantas: en el nivel '{level.Name}' va '{chosen}'.");
+                fixtures = LooseFixtures.Keep(fixtures, groups, chosen ?? groups.First(g => g.IsFloor).Name);
+            }
+            if (fixtures.Count > 0)
+            {
+                LooseFixtures.AddAsBlocks(drawing, fixtures, k);
+                Console.WriteLine("  " + LooseFixtures.Summary(fixtures));
+            }
+        }
+        var blockResult = AutoPlanner.Create(drawing, catalog, level, scope);
+        if (blockResult.Plan is not { } bplan) { Console.WriteLine("  Nada que colocar: " + blockResult.Error); return 0; }
+        foreach (var bp in bplan.BlockPlans.OrderBy(p => p.BlockName))
+            Console.WriteLine($"  Coloca '{BlockNames.Clean(bp.BlockName)}' (capa '{bp.Layer}', {BlockNames.Label(BlockNames.Role(bp.BlockName, bp.Layer))}): " +
+                $"{bp.Action}, {bplan.Blocks.Count(b => BuildPlan.Same(bp, b.Block))} inserciones, " +
+                (bp.UseCeilingHeight ? $"a la cota del techo (si no hay, {bp.ElevationMm:0} mm)" : $"a {bp.ElevationMm:0} mm") +
+                (bp.Action == BlockAction.Marcador ? $", marcador {bp.MarkerCategory} de {bp.HeightMm:0} mm de alto" : "") + ".");
+        foreach (var ((layer, block), why) in blockResult.SkippedBlocks.OrderBy(s => s.Key.Block).Take(show))
+            Console.WriteLine($"  No coloca '{BlockNames.Clean(block)}' (capa '{layer}'): {why}.");
+        foreach (var (block, pos, foot) in bplan.Blocks.OrderBy(b => b.PositionMm.X).ThenBy(b => b.PositionMm.Y).Take(show))
+        {
+            var bp = bplan.BlockPlans.First(p => BuildPlan.Same(p, block));
+            // Igual que MepBuilder: si el punto de inserción está fuera de su geometría, el centro de la huella.
+            bool insideOwn = foot is null || !bp.IsChamber && foot.Contains(pos.X, pos.Y, 0.1 * Math.Max(foot.SizeX, foot.SizeY));
+            double x = insideOwn ? pos.X : foot!.CenterX, y = insideOwn ? pos.Y : foot!.CenterY;
+            double rot = (insideOwn ? block.RotationRadians : foot!.AngleRad) * 180 / Math.PI;
+            Console.WriteLine($"    '{BlockNames.Clean(block.BlockName)}'{(block.SourceBlockName != null ? $" («{block.SourceBlockName}»)" : "")}" +
+                $"{(block.EntityIndex < 0 ? " [de dentro de un bloque o dibujada con líneas]" : "")}: en ({x:0}, {y:0}) " +
+                $"{(insideOwn ? "punto de inserción" : "centro de la huella: la inserción está fuera")}, giro {rot:0.#}°" +
+                (block.Mirrored ? ", EN SIMETRÍA" : "") + (foot is null ? ", sin huella" : $", huella {foot.SizeX:0}x{foot.SizeY:0} mm") + ".");
+        }
+        foreach (var note in blockResult.DefaultDecisions.Concat(blockResult.AssumedValues).Where(n => n.StartsWith("Bloque")).Take(10))
+            Console.WriteLine("  Nota: " + note);
+        return 0;
+    }
     var result = AutoPlanner.Create(ReadDrawing(elbowPath), catalog, level, scope);
     Console.WriteLine($"=== {Path.GetFileName(elbowPath)} · botón {scope} ===");
     if (result.Plan is not { } plan) { Console.WriteLine("  Nada que modelar: " + result.Error); return 0; }
@@ -342,6 +392,28 @@ static CadDrawing ReadDrawing(string path)
     var drawing = CadReader.Read(path, new CadReader.Options { ReadLinesInsideBlocks = PlanDefaults.ReadLinesInsideBlocks });
     LayerPlanning.FixImplausibleUnits(drawing);
     return drawing;
+}
+
+// Luminarias de bloques con luminarias dentro que van en el nivel, como el botón «Luminarias» sin preguntar (si no se
+// sabe qué planta es, la primera). Con reflexión, para que la copia «antes» (sin ClassifyGroups) también compile.
+static List<LooseFixture> FixturesForLevel(CadDrawing drawing, List<LooseFixture> fixtures, double k, string levelName)
+{
+    var t = typeof(LooseFixtures);
+    if (t.GetMethod("ClassifyGroups") is { } classify && t.GetMethod("FloorForLevel") is { } floorFor &&
+        t.GetMethod("Keep") is { } keep && t.GetMethod("NeedsFloorChoice") is { } needs)
+    {
+        object groups = classify.Invoke(null, new object[] { drawing, fixtures, k })!;
+        if (!(bool)needs.Invoke(null, new[] { groups })!) return fixtures;
+        string? chosen = (string?)floorFor.Invoke(null, new[] { groups, levelName }) ??
+            ((System.Collections.IEnumerable)groups).Cast<object>()
+                .Where(g => (bool)g.GetType().GetProperty("IsFloor")!.GetValue(g)!)
+                .Select(g => (string)g.GetType().GetProperty("Name")!.GetValue(g)!).FirstOrDefault();
+        return (List<LooseFixture>)keep.Invoke(null, new object?[] { fixtures, groups, chosen })!;
+    }
+    var names = LooseFixtures.Groups(fixtures);
+    if (names.Count <= 1) return fixtures;
+    string selected = LooseFixtures.GroupForLevel(names, levelName) ?? names[0];
+    return fixtures.Where(f => f.Group.Length == 0 || f.Group == selected).ToList();
 }
 
 static string Hash<T>(T data) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(data)));

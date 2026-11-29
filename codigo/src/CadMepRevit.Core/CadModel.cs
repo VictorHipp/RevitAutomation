@@ -128,8 +128,15 @@ public sealed class CadBlockRef
 {
     public string Layer { get; init; } = "";
     public string BlockName { get; init; } = "";
+    /// <summary>
+    /// Si es un bloque DINÁMICO modificado (estirado, otra visibilidad…), el nombre de la copia anónima que lo guarda
+    /// («*U23»); <see cref="BlockName"/> es entonces el del bloque original. Null en los demás.
+    /// </summary>
+    public string? SourceBlockName { get; init; }
     public P3 Position { get; init; }
     public double RotationRadians { get; init; }
+    /// <summary>Bloque en simetría (escala X o Y negativa, o normal invertida). Revit no refleja la familia: se gira.</summary>
+    public bool Mirrored { get; init; }
     /// <summary>Rectángulo que envuelve la geometría real del bloque (null si no tiene geometría medible).</summary>
     public Footprint? Footprint { get; init; }
     /// <summary>Número de la entidad INSERT en el CAD (ver <see cref="CadDrawing.Entities"/>).</summary>

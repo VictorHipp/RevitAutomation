@@ -15,7 +15,7 @@ The short end-user guide that ships with the add-in is [`codigo/docs/Guia_CadMep
 1. Click the button for the building service (RevitAutomation › CAD-REV › …).
 2. Choose the `.dwg` or `.dxf` file. If you already linked it with Insert › Link CAD, the dialog opens on it: on the linked CAD **selected** in the view or, if only one is linked, on that one; with several, in their folder. Always choose **the same file** you linked: everything is placed over the link even if it was moved or rotated (`Posición` line in the report).
 3. Only for Tuberías, Conductos and Bandejas: optionally choose the **DWF of the same drawing** (Cancel if you have none). Its texts are merged with the DWG's to read written sizes. Only model-space DWF 6 (not DWFx).
-4. If the project has several levels, choose the **level**. This is the only question.
+4. If the project has several levels, choose the **level**. This is the only question. Only in Luminarias, if the drawing holds several whole floors inside blocks and the level name does not say which one, it asks which block goes on the level (or «Todas», if they are zones of the same floor). Blocks of typical rooms or zones (inserted several times, named like «HAB TIPO A», or 12 m or smaller) are not floors: all their luminaires are placed, at every insertion.
 5. At the end a report is shown and the created elements stay selected. **Ctrl+Z** undoes the whole run.
 
 If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es esto?» dialog asks what each one is. The answers are stored in `%APPDATA%\CadMepRevit\reglas_reconocimiento.json` and reused for later drawings.
@@ -38,6 +38,8 @@ Draw the slope as text (`2 %`, `i=1,5 %`, `2 ‰`…) with an arrow pointing dow
 1. A family whose name matches the block (drawings exported from Revit are named «Family - Type-…»), from the project or the libraries.
 2. Otherwise a **generic** Revit family of the same class (grille, downlight, switch, extinguisher, smoke detector…), preferring families that need no host.
 3. Otherwise a 3D marker (`DirectShape`) with the CAD footprint and no connectors.
+
+Stretched **dynamic** blocks or blocks with another visibility state (AutoCAD stores them as «*U…») are recognised by the name of their original block. **Mirrored** blocks are placed where they are and rotated so that their front faces as in the drawing (Revit does not mirror the family); the report counts them.
 
 Libraries are listed in `%APPDATA%\CadMepRevit\bibliotecas.txt` (one folder per line).
 
