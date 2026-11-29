@@ -335,9 +335,11 @@ public static class AutoPlanner
                 if (joints > 0 && warn != null) plan.Warnings.Add($"Capa '{lp.Layer}' ({joints} uniones): {warn}");
             }
         }
-        if (scope == ModelScope.Conductos && SplitAtLabelChanges(drawing, plan, catalog, k, translation, tol) is > 0 and var split)
-            res.DefaultDecisions.Add($"Conductos: {split} tramos partidos donde dos rótulos distintos del mismo tramo indican un cambio de " +
-                                     "medida que no se ve en planta (p. ej. el alto): ahí se pone una reducción, entre los dos rótulos.");
+        if (scope is ModelScope.Conductos or ModelScope.Bandejas &&
+            SplitAtLabelChanges(drawing, plan, catalog, scope.Value, k, translation, tol) is > 0 and var split)
+            res.DefaultDecisions.Add($"{ModelScopes.Label(scope.Value)}: {split} tramos partidos donde dos rótulos distintos del mismo tramo " +
+                                     "indican un cambio de medida que no se ve en planta (el alto de un conducto o de una bandeja, el " +
+                                     "diámetro de un tubo dibujado con su eje): ahí se pone una reducción, entre los dos rótulos.");
         var explicitDucts = scope == ModelScope.Conductos ? ReadDuctChanges(drawing, plan, catalog, k, translation, tol) : [];
         AssignSizesFromLabels(drawing, plan, catalog, k, translation, tol, res);
         if (originalPipeSizes.Count > 0 && plan.Network.Gaps.Any(g => g.Closed))
@@ -511,15 +513,24 @@ public static class AutoPlanner
     /// mismo tramo, se contradicen y no se aplicaba ninguno. Si los rótulos de las dos medidas están cada uno a un lado
     /// (sin mezclarse a lo largo del eje), el tramo se parte entre ellos; luego cada trozo toma su rótulo y entre los dos
     /// queda una reducción. Con tres medidas o rótulos mezclados no se toca (se informa como hasta ahora).
+    /// Igual en el botón Bandejas: el alto de una bandeja (300x60 → 300x100) y el diámetro de un tubo eléctrico dibujado
+    /// con su eje (Ø32 → Ø25) tampoco se ven en planta.
     /// </summary>
-    private static int SplitAtLabelChanges(CadDrawing drawing, BuildPlan plan, RevitCatalog catalog, double k, P3 translation, double tolerance)
+    private static int SplitAtLabelChanges(CadDrawing drawing, BuildPlan plan, RevitCatalog catalog, ModelScope scope, double k,
+        P3 translation, double tolerance)
     {
+        bool Splits(MepKind kind) => scope == ModelScope.Conductos ? kind == MepKind.Conducto : kind is MepKind.Bandeja or MepKind.TuboElectrico;
         var segments = plan.Network.Segments.ToList();
-        var targets = segments.Select(s => new SizeTarget
+        var targets = segments.Select(s =>
         {
-            Id = s.Index.ToString(CultureInfo.InvariantCulture), Layer = s.Layer, Start = s.Start, End = s.End,
-            Shape = plan.Layers.TryGetValue(s.Layer, out var lp) && catalog.UsesWidthHeight(MepKind.Conducto, lp.TypeId) ? SizeShape.AnchoAlto : SizeShape.Redonda,
-            EitherShape = true
+            var kind = plan.Layers.TryGetValue(s.Layer, out var lp) ? lp.Kind : MepKind.NoImportar;
+            return new SizeTarget
+            {
+                Id = s.Index.ToString(CultureInfo.InvariantCulture), Layer = s.Layer, Start = s.Start, End = s.End,
+                Shape = kind == MepKind.Bandeja || kind == MepKind.Conducto && catalog.UsesWidthHeight(MepKind.Conducto, lp!.TypeId)
+                    ? SizeShape.AnchoAlto : SizeShape.Redonda,
+                EitherShape = kind == MepKind.Conducto
+            };
         }).ToList();
         var association = SizeAnnotations.Associate(drawing, targets, new SizeAnnotations.Settings
             { UnitToMm = k, OffsetMm = translation, ToleranceMm = tolerance, PropagateAlongRuns = false });
@@ -529,7 +540,7 @@ public static class AutoPlanner
                      .GroupBy(a => a.TargetId!))
         {
             var seg = segments[int.Parse(group.Key, CultureInfo.InvariantCulture)];
-            if (!plan.Layers.TryGetValue(seg.Layer, out var layer) || layer.Kind != MepKind.Conducto || seg.Length <= 0) continue;
+            if (!plan.Layers.TryGetValue(seg.Layer, out var layer) || !Splits(layer.Kind) || seg.Length <= 0) continue;
             var dir = seg.Direction;
             double Along(SizeAnnotation a) => (a.PositionMm - seg.Start).Dot(dir);
             var sizes = group.GroupBy(a => (W: Math.Round(a.ValueMm!.Value), H: a.HeightMm is double h ? Math.Round(h) : -1))

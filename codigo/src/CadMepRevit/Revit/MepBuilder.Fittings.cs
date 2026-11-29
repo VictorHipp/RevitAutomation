@@ -66,8 +66,10 @@ public static partial class MepBuilder
                     var pipes = ConnectedPipeAxes(participants.OfType<Pipe>());
                     FamilyInstance? piece = null;
                     var actualKind = joint.Kind;
+                    // En línea: se mira la medida real de Revit; si difiere, reducción (también en bandejas: el alto que
+                    // solo dicen los rótulos no se ve en planta).
                     bool recheckSize = (actualKind is JunctionKind.EnLinea or JunctionKind.Transicion) &&
-                        (kind is MepKind.Tuberia or MepKind.Conducto or MepKind.TuboElectrico);
+                        (kind is MepKind.Tuberia or MepKind.Conducto or MepKind.TuboElectrico or MepKind.Bandeja);
                     if (recheckSize)
                         actualKind = SameConnectorSize(c[0]!, c[1]!) ? JunctionKind.EnLinea : JunctionKind.Transicion;
                     evaluated = actualKind;
