@@ -29,7 +29,7 @@ Pass a scratch folder under `obj` so generated DWG/DXF files and slope reports d
 | `CeilingTests.cs` | Ceiling-following profile |
 | `PipeOutlineTests.cs` | Double-line pipes exported from Revit (crossings, end-cap remnants, edge pairs, drawn fitting bodies) and risers drawn as circles |
 
-Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **417 checks passed, 0 failed** (29-11-2026).
+Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **432 checks passed, 0 failed** (29-11-2026).
 
 `tests/CadMepRevit.SlopeTests` is an older standalone slope test program, also in the solution.
 
@@ -76,6 +76,8 @@ With Git, a convenient backup is a clean checkout of the previous commit: `git w
 - how many elbows, tees and four-pipe encounters there will be, and the elbow angles by band;
 - the elbows **at risk of failing in Revit** (`Core/ElbowRisks.cs`): nearly straight (under 5°, usually a slightly crooked CAD line), over 90°, and with a leg too short for the fitting (under 3 × Ø, at least 150 mm), with their position;
 - open corners (missing elbows) and rejected encounters, with their runs.
+
+With `-Boton Luminarias` (or `EquiposPci`) it prints the **blocks**: each one with its real name (also for dynamic blocks, stored as «*U…»), placement point, rotation, whether it is mirrored, and its footprint; which blocks with luminaires inside are whole floors and which are rooms or zones (and why); what is placed and what is not.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <drawing.dwg or folder> [-Boton Conductos] [-Mostrar 40]

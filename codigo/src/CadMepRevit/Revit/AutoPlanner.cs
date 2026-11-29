@@ -324,6 +324,17 @@ public static class AutoPlanner
                 : new Footprint(f.CenterX * k + translation.X, f.CenterY * k + translation.Y, f.AngleRad, f.SizeX * k, f.SizeY * k);
             plan.Blocks.Add((b, pos, foot));
         }
+        // Bloques dinámicos modificados (copias «*U…») y bloques en simetría: se dice cómo se han leído.
+        var dynamicBlocks = plan.Blocks.Where(b => b.Block.SourceBlockName != null).ToList();
+        if (dynamicBlocks.Count > 0)
+            res.DefaultDecisions.Add($"Bloques dinámicos: {dynamicBlocks.Count} inserciones guardadas como copias anónimas («*U…») se reconocen " +
+                                     "por el nombre de su bloque original (" + string.Join(", ", dynamicBlocks.GroupBy(b => BlockNames.Clean(b.Block.BlockName))
+                                         .Select(g => $"'{g.Key}' {g.Count()}")) + "); cada una con su medida real.");
+        int mirroredBlocks = plan.Blocks.Count(b => b.Block.Mirrored);
+        if (mirroredBlocks > 0)
+            res.DefaultDecisions.Add($"Bloques en simetría: {mirroredBlocks} (escala negativa o normal invertida en el CAD). Revit no refleja la " +
+                                     "familia: se coloca en su sitio y girada para que su frente quede como en el plano; si la familia no es " +
+                                     "simétrica, compruebe esas.");
         if (plan.CreateFittings && scope is not (ModelScope.Tuberias or ModelScope.Conductos))
         {
             foreach (var lp in plan.Layers.Values)

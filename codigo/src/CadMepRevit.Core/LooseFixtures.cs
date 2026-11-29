@@ -13,6 +13,13 @@ public sealed record FixtureShape(string Layer, string Group, double MinX, doubl
 
 public enum FixtureKind { Lineal, Downlight, Plafon, Emergencia, Bloque }
 
+/// <summary>Bloque con luminarias dentro (ver <see cref="LooseFixtures.ClassifyGroups"/>).</summary>
+/// <param name="Inserts">Veces que está insertado en el espacio modelo.</param>
+/// <param name="SizeMm">Lado mayor de lo que ocupa (mm).</param>
+/// <param name="IsFloor">Planta entera (se elige una por nivel); si no, zona de la misma planta (van todas).</param>
+/// <param name="Reason">Por qué (para el informe).</param>
+public sealed record FixtureGroup(string Name, int Inserts, double SizeMm, int Fixtures, bool IsFloor, string Reason);
+
 /// <summary>Luminaria dibujada con líneas (sin bloque), reconocida agrupando el dibujo que se toca.</summary>
 public sealed class LooseFixture
 {
@@ -350,6 +357,67 @@ public static class LooseFixtures
     /// <summary>Bloques de planta entera de los que salen luminarias (vacío si todas están en el espacio modelo).</summary>
     public static List<string> Groups(IEnumerable<LooseFixture> fixtures) =>
         fixtures.Select(f => f.Group).Where(g => g.Length > 0).Distinct().OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>
+    /// Bloques con luminarias dentro, uno por nombre: plantas enteras (se elige una por nivel) o zonas de la misma planta
+    /// (habitaciones tipo, aseos, módulos… que se colocan todas, en cada inserción).
+    /// </summary>
+    public static List<FixtureGroup> ClassifyGroups(CadDrawing d, IReadOnlyCollection<LooseFixture> fixtures, double unitToMm)
+    {
+        double k = unitToMm > 0 ? unitToMm : 1;
+        var result = new List<FixtureGroup>();
+        foreach (string g in Groups(fixtures))
+        {
+            var inserts = d.Blocks.Where(b => b.EntityIndex >= 0 && string.Equals(b.BlockName, g, StringComparison.Ordinal)).ToList();
+            var own = fixtures.Where(f => f.Group == g).ToList();
+            // Lo que ocupa: la huella del bloque (con sus muros); si no se pudo medir, lo que ocupan sus luminarias.
+            double size = inserts.Where(b => b.Footprint != null).Select(b => Math.Max(b.Footprint!.SizeX, b.Footprint.SizeY) * k)
+                .DefaultIfEmpty(0).Max();
+            if (size <= 0 && own.Count > 0)
+                size = Math.Max(own.Max(f => f.CenterX) - own.Min(f => f.CenterX), own.Max(f => f.CenterY) - own.Min(f => f.CenterY)) * k;
+            string u = U(g);
+            var (floor, reason) =
+                inserts.Count > 1 ? (false, $"insertado {inserts.Count} veces: una planta entera no se repite")
+                : FloorName.IsMatch(u) || FloorWords.Any(w => Regex.IsMatch(u, $@"(^|[^A-Z]){w}([^A-Z]|$)")) ? (true, "su nombre es de planta")
+                : RoomName.IsMatch(u) ? (false, "su nombre es de habitación o zona")
+                : size >= FloorMinMm ? (true, $"ocupa {size / 1000:0.#} m, como una planta entera")
+                : size > 0 && size <= RoomMaxMm ? (false, $"ocupa {size / 1000:0.#} m, como una habitación o zona")
+                : (true, $"ocupa {size / 1000:0.#} m: puede ser una planta");
+            result.Add(new FixtureGroup(g, inserts.Count, size, own.Count, floor, reason));
+        }
+        return result;
+    }
+
+    /// <summary>Un bloque con luminarias que ocupa al menos esto (sin nombre que lo diga) es una planta entera.</summary>
+    public const double FloorMinMm = 20000;
+    /// <summary>…y uno que ocupa como mucho esto, una habitación o zona de la planta.</summary>
+    public const double RoomMaxMm = 12000;
+    private static readonly Regex FloorName = new(@"(^|[^A-Z])(PLANTA|PLANTAS|PISO|NIVEL|FLOOR|LEVEL|STOREY|STORY)([^A-Z]|$)", RegexOptions.Compiled);
+    private static readonly Regex RoomName = new(
+        @"(^|[^A-Z])(HAB|HABS|HABIT\w*|DORMITORIO\w*|ROOM|ROOMS|SUITE|ASEO|ASEOS|BANO|BANOS|WC|VESTUARIO\w*|DESPACHO\w*|OFICINA\w*|SALA|SALAS|AULA|AULAS|" +
+        @"CONSULTA\w*|BOX|CABINA\w*|MODULO\w*|UNIDAD\w*|LOCAL|LOCALES|VIVIENDA\w*|APARTAMENTO\w*|ESTANCIA\w*|ZONA|ZONAS|PUESTO\w*|TIPO)([^A-Z]|$)",
+        RegexOptions.Compiled);
+
+    /// <summary>Planta (bloque) que va en el nivel, si hay varias y una se llama como él; null si no hay que elegir o no se sabe.</summary>
+    public static string? FloorForLevel(IReadOnlyList<FixtureGroup> groups, string levelName)
+    {
+        var floors = groups.Where(g => g.IsFloor).Select(g => g.Name).ToList();
+        return floors.Count > 1 ? GroupForLevel(floors, levelName) : null;
+    }
+
+    /// <summary>¿El plano trae varias plantas en bloques (hay que elegir la del nivel)?</summary>
+    public static bool NeedsFloorChoice(IReadOnlyList<FixtureGroup> groups) => groups.Count(g => g.IsFloor) > 1;
+
+    /// <summary>
+    /// Luminarias que se colocan: las del espacio modelo, las de las zonas y, si hay varias plantas, solo las de
+    /// <paramref name="floor"/> (null = todas: lo ha dicho el usuario o no hay varias).
+    /// </summary>
+    public static List<LooseFixture> Keep(IEnumerable<LooseFixture> fixtures, IReadOnlyList<FixtureGroup> groups, string? floor)
+    {
+        var floors = NeedsFloorChoice(groups) && floor != null
+            ? groups.Where(g => g.IsFloor).Select(g => g.Name).ToHashSet(StringComparer.Ordinal) : new HashSet<string>();
+        return fixtures.Where(f => f.Group.Length == 0 || !floors.Contains(f.Group) || f.Group == floor).ToList();
+    }
 
     private static readonly string[] FloorWords =
         { "SOTANO", "SEMISOTANO", "BAJA", "ENTREPLANTA", "PRIMERA", "SEGUNDA", "TERCERA", "CUARTA", "QUINTA", "SEXTA", "ATICO", "CUBIERTA", "BASEMENT", "GROUND" };

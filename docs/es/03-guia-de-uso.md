@@ -15,7 +15,7 @@ La guía rápida que se instala con el complemento es [`codigo/docs/Guia_CadMepR
 1. Pulse el botón de la instalación (RevitAutomation › CAD-REV › …).
 2. Elija el archivo `.dwg` o `.dxf`. Si ya lo vinculó con Insertar › Vincular CAD, el cuadro se abre en él: en el CAD vinculado que tenga **seleccionado** en la vista o, si solo hay uno vinculado, en ese; con varios, en su carpeta. Elija siempre **el mismo archivo** que vinculó: todo se coloca encima del vínculo aunque esté movido o girado (línea `Posición` del informe).
 3. Solo en Tuberías, Conductos y Bandejas: puede elegir también el **DWF del mismo plano** (Cancelar si no lo tiene). Sus textos se suman a los del DWG para leer las medidas escritas. Solo DWF 6 del espacio modelo (no DWFx).
-4. Si el proyecto tiene varios niveles, elija la **planta**. Es la única pregunta.
+4. Si el proyecto tiene varios niveles, elija la **planta**. Es la única pregunta. Solo en Luminarias, si el plano trae varias plantas enteras metidas en bloques y el nivel no dice cuál es, se pregunta qué bloque va en el nivel (o «Todas», si son zonas de la misma planta). Los bloques de habitaciones o zonas tipo (insertados varias veces, con nombre como «HAB TIPO A» o de 12 m o menos) no son plantas: se colocan todas sus luminarias, en cada inserción.
 5. Al terminar verá un informe y los elementos creados quedan seleccionados. **Ctrl+Z** lo deshace entero.
 
 Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qué es esto?» pregunta qué es cada uno. Las respuestas se guardan en `%APPDATA%\CadMepRevit\reglas_reconocimiento.json` y sirven para los planos siguientes.
@@ -38,6 +38,8 @@ Dibuje la pendiente con texto (`2 %`, `i=1,5 %`, `2 ‰`…) y una flecha hacia 
 1. La familia con el nombre del bloque (los planos exportados de Revit se llaman «Familia - Tipo-…»), del proyecto o de las bibliotecas.
 2. Si no, una familia **genérica** de Revit de su clase (rejilla, foco empotrado, interruptor, extintor, detector de humos…), prefiriendo las que no necesitan anfitrión.
 3. Si no hay ninguna, un marcador 3D (`DirectShape`) con la huella del CAD y sin conectores.
+
+Los bloques **dinámicos** estirados o con otra visibilidad (AutoCAD los guarda como «*U…») se reconocen por el nombre de su bloque original. Los bloques en **simetría** se colocan en su sitio y girados para que su frente quede como en el plano (Revit no refleja la familia); el informe los cuenta.
 
 Las bibliotecas se indican en `%APPDATA%\CadMepRevit\bibliotecas.txt` (una carpeta por línea).
 

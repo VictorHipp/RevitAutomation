@@ -186,13 +186,17 @@ public static class CadReader
                     }
                     if (depth == 0)
                     {
+                        string name = BlockName(insert);
+                        var (position, rotation, mirrored) = Placement(insert);
                         result.Blocks.Add(new CadBlockRef
                         {
                             Layer = layer,
-                            BlockName = insert.Block?.Name ?? "(sin nombre)",
-                            Position = ToP(insert.InsertPoint),
-                            RotationRadians = insert.Rotation,
-                            Footprint = MeasureFootprint(insert),
+                            BlockName = name,
+                            SourceBlockName = insert.Block is { } raw && raw.Name != name ? raw.Name : null,
+                            Position = position,
+                            RotationRadians = rotation,
+                            Mirrored = mirrored,
+                            Footprint = MeasureFootprint(insert, rotation),
                             EntityIndex = index
                         });
                         // Rótulos dentro de bloques (etiquetas de tubería): atributos y, si no se leen las líneas de
@@ -590,9 +594,10 @@ public static class CadReader
             if (entity is Insert ins)
             {
                 if (IsUnloadedXref(ins)) return;
-                if (BlockNames.Role(ins.Block?.Name ?? "", layer) is BlockRole.Luminaria or BlockRole.MandoIluminacion) return;
+                string name = BlockName(ins);
+                if (BlockNames.Role(name, layer) is BlockRole.Luminaria or BlockRole.MandoIluminacion) return;
                 if (!BlockHasFixtures(ins.Block, d, 0)) return;
-                CaptureInside(ins, d, layer, index, ins.Block?.Name ?? "", 1);
+                CaptureInside(ins, d, layer, index, name, 1);
                 return;
             }
             if (LooseFixtures.IsFixtureLayer(layer)) AddFixtureShape(entity, d, layer, "", index);
@@ -611,7 +616,7 @@ public static class CadReader
             string l = e.Layer?.Name ?? "";
             if (e is Insert n)
             {
-                if (BlockNames.Role(n.Block?.Name ?? "", l) is BlockRole.Luminaria or BlockRole.MandoIluminacion ||
+                if (BlockNames.Role(BlockName(n), l) is BlockRole.Luminaria or BlockRole.MandoIluminacion ||
                     BlockHasFixtures(n.Block, d, depth + 1)) { has = true; break; }
             }
             else if (e is not (TextEntity or MText or Dimension or Hatch) && LooseFixtures.IsFixtureLayer(l)) { has = true; break; }
@@ -630,7 +635,7 @@ public static class CadReader
             if (c is Insert n)
             {
                 if (IsUnloadedXref(n)) continue;
-                string name = n.Block?.Name ?? "";
+                string name = n.Block is null ? "" : BlockName(n);
                 // Tabla o leyenda de luminarias metida en un bloque («LUM_TABLE_BLOCK»): no es una luminaria; se leen sus textos.
                 bool table = LooseFixtures.IsTableLayer(name) || LooseFixtures.IsTableLayer(l);
                 if (table)
@@ -641,7 +646,7 @@ public static class CadReader
                 if (BlockNames.Role(name, l) is BlockRole.Luminaria or BlockRole.MandoIluminacion)
                 {
                     // Bloque de luminaria dentro de la planta: una luminaria entera, con su huella.
-                    if (MeasureFootprint(n) is { } fp)
+                    if (MeasureFootprint(n, Placement(n).Rotation) is { } fp)
                     {
                         var corners = fp.Corners().ToList();
                         d.FixtureShapes.Add(new FixtureShape(l, group, corners.Min(p => p.X), corners.Min(p => p.Y),
@@ -689,13 +694,66 @@ public static class CadReader
         d.FixtureShapes.Add(new FixtureShape(layer, group, pts.Min(p => p.X), pts.Min(p => p.Y), pts.Max(p => p.X), pts.Max(p => p.Y), pts, index));
     }
 
+    /// <summary>
+    /// Nombre con el que se reconoce el bloque. Un bloque DINÁMICO modificado (estirado, con otra visibilidad…) se guarda
+    /// en el archivo como una copia anónima («*U23»); su nombre de verdad es el del bloque original, que AutoCAD enlaza
+    /// con la XData «AcDbBlockRepBTag» de la copia (un entero 1 y el identificador del original).
+    /// </summary>
+    internal static string BlockName(Insert insert) => EffectiveName(insert.Block);
+
+    internal static string EffectiveName(ACadSharp.Tables.BlockRecord? block)
+    {
+        if (block is null) return "(sin nombre)";
+        string name = block.Name ?? "";
+        if (!BlockNames.IsAnonymous(name)) return name;
+        try
+        {
+            if (block.Source?.Name is { Length: > 0 } source && !BlockNames.IsAnonymous(source)) return source;
+            foreach (var (app, data) in block.ExtendedData)
+            {
+                if (!string.Equals(app.Name, ACadSharp.Tables.AppId.BlockRepBTag, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var record in data.Records)
+                    if (record is ACadSharp.XData.IExtendedDataHandleReference h &&
+                        block.Document?.GetCadObject(h.Value) is ACadSharp.Tables.BlockRecord original &&
+                        original.Name is { Length: > 0 } originalName && !BlockNames.IsAnonymous(originalName))
+                        return originalName;
+            }
+        }
+        catch { /* XData ilegible: se queda el nombre anónimo */ }
+        return name;
+    }
+
+    /// <summary>
+    /// Punto de inserción en coordenadas generales y giro en planta de un INSERT. El punto y el giro van en el sistema
+    /// del objeto (OCS): con la normal invertida (0,0,-1), que dejan algunas simetrías y giros en 3D, X es -X. Si el
+    /// bloque está en simetría (escala X o Y negativa, o normal invertida), Revit no refleja la familia: se gira de modo
+    /// que el eje Y del bloque (el frente de un aplique o de una emergencia de pared) quede como en el CAD.
+    /// </summary>
+    internal static (P3 Position, double Rotation, bool Mirrored) Placement(Insert insert)
+    {
+        var n = insert.Normal;
+        var ip = insert.InsertPoint;
+        P3 position = Ocs.ToWcs(n, ip.X, ip.Y, ip.Z);
+        double c = Math.Cos(insert.Rotation), s = Math.Sin(insert.Rotation);
+        P3 origin = Ocs.ToWcs(n, 0, 0, 0);
+        P3 Axis(double x, double y) { var p = Ocs.ToWcs(n, x, y, 0); return new P3(p.X - origin.X, p.Y - origin.Y, 0); }
+        var ex = Axis(c * insert.XScale, s * insert.XScale);
+        var ey = Axis(-s * insert.YScale, c * insert.YScale);
+        bool mirrored = ex.X * ey.Y - ex.Y * ey.X < 0;
+        bool plain = !mirrored && insert.XScale > 0 && Math.Abs(n.X) < 1e-9 && Math.Abs(n.Y) < 1e-9 && n.Z > 0;
+        double rotation = plain ? insert.Rotation
+                        : mirrored ? Math.Atan2(ey.Y, ey.X) - Math.PI / 2 : Math.Atan2(ex.Y, ex.X);
+        return (position, rotation, mirrored);
+    }
+
     /// <summary>Rectángulo mínimo que envuelve la geometría del bloque (con bloques anidados).</summary>
-    private static Footprint? MeasureFootprint(Insert insert)
+    private static Footprint? MeasureFootprint(Insert insert, double rotation)
     {
         try
         {
             var pts = new List<(double X, double Y)>();
-            var angles = new List<double> { insert.Rotation };
+            var circles = new List<(double X, double Y, double R)>();
+            var angles = new List<double> { rotation };
             void Collect(IEnumerable<Entity> es, int depth)
             {
                 foreach (var e in es)
@@ -724,7 +782,29 @@ public static class CadReader
                         case Circle ci:
                         {
                             var w = Ocs.ToWcs(ci.Normal, ci.Center.X, ci.Center.Y, ci.Center.Z);
-                            pts.Add((w.X - ci.Radius, w.Y - ci.Radius)); pts.Add((w.X + ci.Radius, w.Y + ci.Radius));
+                            if (double.IsFinite(w.X) && double.IsFinite(w.Y) && double.IsFinite(ci.Radius)) circles.Add((w.X, w.Y, ci.Radius));
+                            break;
+                        }
+                        // Al explotar un bloque, ACadSharp devuelve sus círculos como ELIPSES (en coordenadas generales).
+                        case Ellipse el:
+                        {
+                            var c0 = el.Center; var major = el.MajorAxisEndPoint; var nn = el.Normal;
+                            double radius = Math.Sqrt(major.X * major.X + major.Y * major.Y + major.Z * major.Z);
+                            double sweep = el.EndParameter - el.StartParameter;
+                            bool whole = Math.Abs(sweep) < 1e-9 || Math.Abs(sweep) >= 2 * Math.PI - 1e-6;
+                            if (whole && Math.Abs(el.RadiusRatio - 1) < 1e-6 && Math.Abs(Math.Abs(nn.Z) - 1) < 1e-6)
+                            {
+                                if (double.IsFinite(c0.X) && double.IsFinite(c0.Y) && double.IsFinite(radius)) circles.Add((c0.X, c0.Y, radius));
+                                break;
+                            }
+                            // Eje menor = normal × eje mayor × proporción. Se toman 16 puntos de la curva.
+                            double minorX = (nn.Y * major.Z - nn.Z * major.Y) * el.RadiusRatio, minorY = (nn.Z * major.X - nn.X * major.Z) * el.RadiusRatio;
+                            while (sweep <= 0) sweep += 2 * Math.PI;
+                            for (int i = 0; i <= 16; i++)
+                            {
+                                double t = el.StartParameter + sweep * i / 16;
+                                pts.Add((c0.X + major.X * Math.Cos(t) + minorX * Math.Sin(t), c0.Y + major.Y * Math.Cos(t) + minorY * Math.Sin(t)));
+                            }
                             break;
                         }
                         case Insert nested:
@@ -747,7 +827,7 @@ public static class CadReader
             Collect(insert.Explode(), 0);
             pts.RemoveAll(p => double.IsNaN(p.X) || double.IsNaN(p.Y) || double.IsInfinity(p.X) || double.IsInfinity(p.Y));
             RemoveOutliers(pts);
-            return Footprint.Fit(pts, angles);
+            return Footprint.Fit(pts, angles, circles);
         }
         catch { return null; }
     }

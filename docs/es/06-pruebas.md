@@ -29,7 +29,7 @@ Pase una carpeta temporal dentro de `obj` para que los DWG/DXF y los informes de
 | `CeilingTests.cs` | Perfil «sigue el techo» |
 | `PipeOutlineTests.cs` | Tuberías a doble línea exportadas de Revit (cruces, restos de testa, parejas de bordes, cuerpos de pieza) y bajantes dibujadas con círculos |
 
-Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **417 comprobaciones superadas, 0 fallidas** (29-11-2026).
+Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **432 comprobaciones superadas, 0 fallidas** (29-11-2026).
 
 `tests/CadMepRevit.SlopeTests` es un programa anterior de pruebas de pendientes, también incluido en la solución.
 
@@ -76,6 +76,8 @@ Con Git, una copia cómoda de la versión anterior es un checkout limpio del com
 - cuántos codos, tes y encuentros de 4 tubos habrá, y el giro de los codos por intervalos;
 - los codos con **riesgo de fallar en Revit** (`Core/ElbowRisks.cs`): casi rectos (menos de 5°, normalmente una línea algo torcida en el CAD), de más de 90° y con un tramo corto para la pieza (menos de 3 × Ø, mínimo 150 mm), con su posición;
 - las esquinas sin cerrar (codos perdidos) y los encuentros no admitidos, con sus tramos.
+
+Con `-Boton Luminarias` (o `EquiposPci`) muestra los **bloques**: cada uno con su nombre real (también el de los bloques dinámicos, guardados como «*U…»), punto de colocación, giro, si está en simetría y su huella; qué bloques con luminarias dentro son plantas enteras y cuáles habitaciones o zonas (y por qué); qué se coloca y qué no.
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/CadMepRevit.PlanComparison/Analizar-Codos.ps1 -Plano <plano.dwg o carpeta> [-Boton Conductos] [-Mostrar 40]

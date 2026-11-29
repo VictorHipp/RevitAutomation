@@ -27,10 +27,16 @@ public sealed record Footprint(double CenterX, double CenterY, double AngleRad, 
         return Math.Abs(u) <= SizeX / 2 + margin && Math.Abs(v) <= SizeY / 2 + margin;
     }
 
-    /// <summary>Rectángulo de área mínima entre los ángulos candidatos.</summary>
-    public static Footprint? Fit(IReadOnlyList<(double X, double Y)> pts, IEnumerable<double> candidateAngles)
+    /// <summary>
+    /// Rectángulo de área mínima entre los ángulos candidatos. Los círculos (centro y radio) ocupan lo mismo en
+    /// cualquier dirección: se miden en cada ángulo (dos esquinas opuestas de su caja aplastaban la huella de un
+    /// símbolo «círculo con aspa» en una línea diagonal).
+    /// </summary>
+    public static Footprint? Fit(IReadOnlyList<(double X, double Y)> pts, IEnumerable<double> candidateAngles,
+        IReadOnlyList<(double X, double Y, double R)>? circles = null)
     {
-        if (pts.Count == 0) return null;
+        circles ??= Array.Empty<(double, double, double)>();
+        if (pts.Count == 0 && circles.Count == 0) return null;
         Footprint? best = null;
         double bestArea = double.MaxValue;
         foreach (double a0 in candidateAngles.Append(0.0))
@@ -44,6 +50,12 @@ public sealed record Footprint(double CenterX, double CenterY, double AngleRad, 
                 double u = x * c + y * s, v = -x * s + y * c;
                 minU = Math.Min(minU, u); maxU = Math.Max(maxU, u);
                 minV = Math.Min(minV, v); maxV = Math.Max(maxV, v);
+            }
+            foreach (var (x, y, r) in circles)
+            {
+                double u = x * c + y * s, v = -x * s + y * c;
+                minU = Math.Min(minU, u - r); maxU = Math.Max(maxU, u + r);
+                minV = Math.Min(minV, v - r); maxV = Math.Max(maxV, v + r);
             }
             double area = Math.Max(maxU - minU, 1e-9) * Math.Max(maxV - minV, 1e-9);
             if (area >= bestArea * (1 - 1e-6)) continue;

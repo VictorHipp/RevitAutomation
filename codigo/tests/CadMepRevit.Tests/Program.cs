@@ -651,6 +651,7 @@ NetworkFittingTests.Run(Check);
 ElbowCaseTests.Run(Check, Path.Combine(samplesDir, "codos"));
 DuctCaseTests.Run(Check, Path.Combine(samplesDir, "conductos"));
 TrayCaseTests.Run(Check, Path.Combine(samplesDir, "bandejas"));
+LuminaireCaseTests.Run(Check, Path.Combine(samplesDir, "luminarias"));
 PipeOutlineTests.Run(Check);
 CeilingTests.Run(Check);
 string? slopePlans = Environment.GetEnvironmentVariable("CADMEP_PRUEBAS") ?? Environment.GetEnvironmentVariable("CADMEP_PLANOS");

@@ -213,24 +213,33 @@ public class ModelFromCadCommand : IExternalCommand
         {
             double fk = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
             var fixtures = LooseFixtures.Find(drawing, fk);
-            var groups = LooseFixtures.Groups(fixtures);
-            if (groups.Count > 1)
+            // Bloques con luminarias dentro: plantas enteras (va solo la del nivel) o habitaciones / zonas tipo de esta
+            // misma planta (van todas, en cada inserción).
+            var groups = LooseFixtures.ClassifyGroups(drawing, fixtures, fk);
+            var zones = groups.Where(g => !g.IsFloor).ToList();
+            if (zones.Count > 0)
+                extraDecisions.Add("Bloques con luminarias dentro que son habitaciones o zonas de esta planta (se colocan todas, en cada inserción): " +
+                                   string.Join("; ", zones.Select(g => $"'{g.Name}' ×{g.Inserts}, {g.Fixtures} luminarias ({g.Reason})")) + ".");
+            if (LooseFixtures.NeedsFloorChoice(groups))
             {
-                string? chosen = LooseFixtures.GroupForLevel(groups, level.Name);
+                var floors = groups.Where(g => g.IsFloor).ToList();
+                string? chosen = LooseFixtures.FloorForLevel(groups, level.Name);
                 string how = $"es la que se llama como el nivel '{level.Name}'";
                 if (chosen is null)
                 {
                     using var pick = new ChoiceForm("CAD-REV · ¿Qué planta del plano va en este nivel?",
-                        $"El plano '{Path.GetFileName(path)}' tiene {groups.Count} plantas metidas en bloques, cada una con sus luminarias. " +
-                        $"Elija la que corresponde al nivel '{level.Name}' de Revit.",
-                        groups.Select(g => $"{g}  ({fixtures.Count(f => f.Group == g)} luminarias)").ToList());
+                        $"El plano '{Path.GetFileName(path)}' tiene {floors.Count} bloques que parecen plantas enteras, cada uno con sus luminarias. " +
+                        $"Elija la que corresponde al nivel '{level.Name}' de Revit o, si son zonas de esta misma planta, «Todas».",
+                        floors.Select(g => $"{g.Name}  ({g.Fixtures} luminarias; {g.Reason})")
+                            .Append("Todas: son zonas de esta misma planta").ToList());
                     if (pick.ShowDialog(owner) != DialogResult.OK || pick.SelectedIndex < 0) return Result.Cancelled;
-                    chosen = groups[pick.SelectedIndex];
+                    chosen = pick.SelectedIndex < floors.Count ? floors[pick.SelectedIndex].Name : null;
                     how = "elegida por el usuario";
                 }
-                fixtures = fixtures.Where(f => f.Group.Length == 0 || f.Group == chosen).ToList();
-                extraDecisions.Add($"Plantas en bloques: el plano trae {groups.Count} ({string.Join(", ", groups.Select(g => "'" + g + "'"))}); " +
-                                   $"se colocan solo las luminarias de '{chosen}' ({how}).");
+                fixtures = LooseFixtures.Keep(fixtures, groups, chosen);
+                extraDecisions.Add($"Plantas en bloques: el plano trae {floors.Count} ({string.Join(", ", floors.Select(g => $"'{g.Name}' ({g.Reason})"))}); " +
+                                   (chosen is null ? "se colocan todas (el usuario ha dicho que son zonas de esta planta)."
+                                                   : $"se colocan solo las luminarias de '{chosen}' ({how})."));
             }
             if (fixtures.Count > 0)
             {
