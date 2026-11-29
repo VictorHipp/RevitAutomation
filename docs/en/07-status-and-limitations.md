@@ -9,7 +9,8 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 412 passed, 0 failed (2026-11-28) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 416 passed, 0 failed (2026-11-29) | Outside Revit |
+| CAD-REV › Conductos with `ejemplos/conductos/conductos_dificiles.dxf` (double line): concentric, ECCENTRIC and height-only reducers, rectangular → round, tee with reducer, elbows, round ducts | 7 elbows, 1 tee and 7 reducers created, 0 failed | Inside Revit 2027.4 (2026-11-29) |
 | CAD-REV › Tuberías with synthetic drawings (`samples`, `ejemplos/codos/codos_dificiles.dxf`): elbows, tees, reducer, 2 % slope, 135° corner as two elbows, 3° kink without elbow, report diagnostics | 13 of 13 elbows created, 0 failed | Inside Revit 2027.4 (2026-11-28) |
 | Riser in the middle of a pipe: now forms its tee (it used to be left «not allowed») | Plan comparison: only that junction changes, 0 geometric changes | Outside Revit (2026-11-28) |
 | Tool harnesses (tagging, insulation, sheets, region, PDF, plant rooms, shaft, valves) | All passed (≈ 830 logic checks in total with the engine) | Outside Revit |
@@ -36,7 +37,7 @@ Check `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados�
 
 - Only **model space** is read. Arcs and curved polylines are approximated by chords. Unloaded XREFs are reported, not read.
 - Fittings depend on the type's Routing Preferences; Revit can reject runs shorter than the fitting.
-- An off-centre transition (axes neither intersect nor align) is left unjoined.
+- An eccentric reducer (parallel axes offset by at most half the width difference) is joined; any other off-centre transition (axes neither intersect nor parallel) is left unjoined.
 - Four-way pipe junctions are left for the technician (electrical conduits get crosses since 2026-11-27).
 - Fittings need families: if the project type has no fittings and there is no library and none of the 12 fallback families, none are created (PREPARAR_PC and CREAR_INSTALADOR warn when they are missing).
 - Sanitary reductions are concentric (eccentric needs a family that is not available).
