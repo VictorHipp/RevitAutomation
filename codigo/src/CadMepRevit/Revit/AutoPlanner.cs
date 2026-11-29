@@ -109,7 +109,7 @@ public static class AutoPlanner
                 var shapes = catalog.DuctShapesAvailable();
                 var shape = shapes.Count > 0 ? shapes[0] : ConnectorProfileType.Rectangular;
                 // Conductos redondos: lo dicen las piezas dibujadas como bloque («M_Codo redondo») o los rótulos «Ø125».
-                if (shapes.Contains(ConnectorProfileType.Round) && LooksRoundDuct(drawing, layer))
+                if (shapes.Contains(ConnectorProfileType.Round) && LooksRoundDuct(drawing, layer, k))
                 {
                     shape = ConnectorProfileType.Round;
                     res.DefaultDecisions.Add($"Capa '{layer}': conductos REDONDOS (sus piezas o sus rótulos son redondos).");
@@ -335,6 +335,9 @@ public static class AutoPlanner
                 if (joints > 0 && warn != null) plan.Warnings.Add($"Capa '{lp.Layer}' ({joints} uniones): {warn}");
             }
         }
+        if (scope == ModelScope.Conductos && SplitAtLabelChanges(drawing, plan, catalog, k, translation, tol) is > 0 and var split)
+            res.DefaultDecisions.Add($"Conductos: {split} tramos partidos donde dos rótulos distintos del mismo tramo indican un cambio de " +
+                                     "medida que no se ve en planta (p. ej. el alto): ahí se pone una reducción, entre los dos rótulos.");
         var explicitDucts = scope == ModelScope.Conductos ? ReadDuctChanges(drawing, plan, catalog, k, translation, tol) : [];
         AssignSizesFromLabels(drawing, plan, catalog, k, translation, tol, res);
         if (originalPipeSizes.Count > 0 && plan.Network.Gaps.Any(g => g.Closed))
@@ -501,6 +504,43 @@ public static class AutoPlanner
                     width = outer;
                 return (width, d.HeightMm);
             });
+    }
+
+    /// <summary>
+    /// Un conducto cuyo alto cambia (400x300 → 400x200) se dibuja en planta como UN tramo: los dos rótulos caen en el
+    /// mismo tramo, se contradicen y no se aplicaba ninguno. Si los rótulos de las dos medidas están cada uno a un lado
+    /// (sin mezclarse a lo largo del eje), el tramo se parte entre ellos; luego cada trozo toma su rótulo y entre los dos
+    /// queda una reducción. Con tres medidas o rótulos mezclados no se toca (se informa como hasta ahora).
+    /// </summary>
+    private static int SplitAtLabelChanges(CadDrawing drawing, BuildPlan plan, RevitCatalog catalog, double k, P3 translation, double tolerance)
+    {
+        var segments = plan.Network.Segments.ToList();
+        var targets = segments.Select(s => new SizeTarget
+        {
+            Id = s.Index.ToString(CultureInfo.InvariantCulture), Layer = s.Layer, Start = s.Start, End = s.End,
+            Shape = plan.Layers.TryGetValue(s.Layer, out var lp) && catalog.UsesWidthHeight(MepKind.Conducto, lp.TypeId) ? SizeShape.AnchoAlto : SizeShape.Redonda,
+            EitherShape = true
+        }).ToList();
+        var association = SizeAnnotations.Associate(drawing, targets, new SizeAnnotations.Settings
+            { UnitToMm = k, OffsetMm = translation, ToleranceMm = tolerance, PropagateAlongRuns = false });
+        int split = 0;
+        foreach (var group in association.Annotations
+                     .Where(a => a.TargetId != null && a.ValueMm != null && a.Source == SizeSource.Rotulo)
+                     .GroupBy(a => a.TargetId!))
+        {
+            var seg = segments[int.Parse(group.Key, CultureInfo.InvariantCulture)];
+            if (!plan.Layers.TryGetValue(seg.Layer, out var layer) || layer.Kind != MepKind.Conducto || seg.Length <= 0) continue;
+            var dir = seg.Direction;
+            double Along(SizeAnnotation a) => (a.PositionMm - seg.Start).Dot(dir);
+            var sizes = group.GroupBy(a => (W: Math.Round(a.ValueMm!.Value), H: a.HeightMm is double h ? Math.Round(h) : -1))
+                .Select(g => (Min: g.Min(Along), Max: g.Max(Along))).OrderBy(r => r.Min).ToList();
+            if (sizes.Count != 2 || sizes[0].Max >= sizes[1].Min) continue;
+            double cut = (sizes[0].Max + sizes[1].Min) / 2;
+            if (cut < plan.MinLengthMm || seg.Length - cut < plan.MinLengthMm) continue;
+            NetworkBuilder.SplitSegment(plan.Network, seg.Index, seg.Start + dir * cut);
+            split++;
+        }
+        return split;
     }
 
     private static Dictionary<Junction, string> ReadDuctChanges(CadDrawing drawing, BuildPlan plan, RevitCatalog catalog,
@@ -670,8 +710,15 @@ public static class AutoPlanner
             res.DefaultDecisions.Add($"Tipo de sistema por red: {nets} redes de tubería toman el sistema que dicen sus rótulos (AFS → agua fría, ACS → caliente, RACS → retorno…).");
     }
 
-    /// <summary>¿Los conductos de esta capa son redondos? Por las piezas dibujadas como bloque o por los rótulos de su capa.</summary>
-    private static bool LooksRoundDuct(CadDrawing drawing, string layer)
+    /// <summary>Distancia (mm) a la que un rótulo de otra capa cuenta como de los conductos de una capa (ver <see cref="LooksRoundDuct"/>).</summary>
+    private const double RoundDuctLabelNearMm = 600;
+
+    /// <summary>
+    /// ¿Los conductos de esta capa son redondos? Por las piezas dibujadas como bloque, por los rótulos de su capa (o de su
+    /// capa de textos «…_TEXTO») o, si no hay ninguno, por los rótulos de tamaño de cualquier capa escritos junto a sus líneas
+    /// (a menos de <see cref="RoundDuctLabelNearMm"/>): muchos planos ponen todos los textos en una capa común.
+    /// </summary>
+    private static bool LooksRoundDuct(CadDrawing drawing, string layer, double unitToMm)
     {
         int round = 0, rect = 0;
         foreach (var b in drawing.Blocks.Where(b => Eq(b.Layer, layer)))
@@ -686,6 +733,24 @@ public static class AutoPlanner
         {
             var l = SizeAnnotations.ParseLabel(t.Value);
             if (l is not { Readable: true }) continue;
+            if (l.Shape == SizeShape.Redonda) round++; else rect++;
+        }
+        if (round + rect > 0) return round > rect;
+        var lines = drawing.Segments.Where(s => Eq(s.Layer, layer)).ToList();
+        double near = RoundDuctLabelNearMm / Math.Max(unitToMm, 1e-9);
+        static double Distance(P3 p, P3 a, P3 b)
+        {
+            var ab = b - a;
+            double len2 = ab.Dot(ab);
+            double t = len2 <= 0 ? 0 : Math.Clamp((p - a).Dot(ab) / len2, 0, 1);
+            return (a + ab * t - p).Length;
+        }
+        foreach (var t in drawing.Texts)
+        {
+            var l = SizeAnnotations.ParseLabel(t.Value);
+            if (l is not { Readable: true }) continue;
+            var at = new P3(t.Position.X, t.Position.Y, 0);
+            if (!lines.Any(s => Distance(at, new P3(s.Start.X, s.Start.Y, 0), new P3(s.End.X, s.End.Y, 0)) <= near)) continue;
             if (l.Shape == SizeShape.Redonda) round++; else rect++;
         }
         return round > rect;

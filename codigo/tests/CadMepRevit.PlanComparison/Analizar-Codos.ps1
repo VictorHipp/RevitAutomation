@@ -1,13 +1,16 @@
 ﻿param(
     # Plano DWG o DXF que se quiere analizar (o una carpeta: se analizan todos los DWG/DXF que contenga).
     [Parameter(Mandatory)][string]$Plano,
-    # Cuántos codos con riesgo se listan con su posición (los recuentos son siempre de todos).
-    [int]$Mostrar = 40
+    # Cuántos elementos de cada lista se muestran con su posición (los recuentos son siempre de todos).
+    [int]$Mostrar = 40,
+    # Botón de CAD-REV cuyo plan se analiza.
+    [ValidateSet('Tuberias', 'Conductos', 'Bandejas')][string]$Boton = 'Tuberias'
 )
 
-# Analiza FUERA DE REVIT los codos que el botón «Tuberías» intentará crear en un plano: su giro, la longitud de sus dos
-# tramos y su diámetro, y marca los que tienen riesgo de fallar en Revit (casi rectos, de más de 90°, tramos cortos para
-# la pieza). También lista las esquinas sin cerrar (codos perdidos) y los encuentros que no se pueden unir.
+# Analiza FUERA DE REVIT las uniones que un botón de CAD-REV intentará crear en un plano: los tramos con su medida, los
+# codos con su giro, la longitud de sus dos tramos y su diámetro o ancho (y los que tienen riesgo de fallar en Revit: casi
+# rectos, de más de 90°, tramos cortos para la pieza), las reducciones con la medida a cada lado, los huecos sin cerrar y
+# los encuentros que no se pueden unir.
 # Usa el planificador real (AutoPlanner) con el catálogo simulado de la comparación de planes: no necesita Revit.
 # No guarda nada del plano: solo escribe en la consola.
 
@@ -52,6 +55,6 @@ $planos = if (Test-Path $plano -PathType Container) {
     Get-ChildItem $plano -Recurse -File | Where-Object { $_.Extension -match '^\.(dwg|dxf)$' } | ForEach-Object FullName
 } else { @($plano) }
 foreach ($p in $planos) {
-    & $dotnet $exe codos $p $Mostrar
+    & $dotnet $exe codos $p $Mostrar $Boton
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
