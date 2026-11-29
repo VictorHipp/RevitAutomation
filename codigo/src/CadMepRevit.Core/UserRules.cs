@@ -74,14 +74,19 @@ public static class Unrecognized
 
     /// <summary>
     /// Bloques sin función reconocida y sin regla: no son leyendas, referencias externas, anotaciones, flechas, piezas
-    /// de unión ni bloques anónimos, y miden menos que un dibujo entero.
+    /// de unión ni bloques anónimos, y miden menos que un dibujo entero. Tampoco los bloques con luminarias dentro
+    /// (planta, habitación o zona tipo): no son un aparato, sus luminarias se colocan una a una.
     /// </summary>
-    public static List<(string Block, string Layer, int Count, double SizeMm)> Blocks(CadDrawing d, double unitToMm) =>
-        d.Blocks.Where(b => b.Role == BlockRole.Otro && UserRules.Current.BlockRule(b.BlockName) is null &&
+    public static List<(string Block, string Layer, int Count, double SizeMm)> Blocks(CadDrawing d, double unitToMm)
+    {
+        var containers = LooseFixtures.Containers(d);
+        return d.Blocks.Where(b => b.Role == BlockRole.Otro && UserRules.Current.BlockRule(b.BlockName) is null &&
+                            !containers.Contains(b.BlockName) &&
                             !BlockNames.IsLegendOrReference(b.BlockName) && !BlockNames.IsAnnotationLayer(b.Layer) &&
                             !BlockNames.IsArrowSymbol(b.BlockName) && !BlockNames.IsAnonymous(b.BlockName) &&
                             b.Footprint is { } f && Math.Max(f.SizeX, f.SizeY) * unitToMm is > 20 and <= PlanDefaults.MaxApplianceFootprintMm)
             .GroupBy(b => BlockNames.Clean(b.BlockName), StringComparer.OrdinalIgnoreCase)
             .Select(g => (g.Key, g.First().Layer, g.Count(), g.Max(b => Math.Max(b.Footprint!.SizeX, b.Footprint.SizeY)) * unitToMm))
             .OrderByDescending(x => x.Item3).ToList();
+    }
 }

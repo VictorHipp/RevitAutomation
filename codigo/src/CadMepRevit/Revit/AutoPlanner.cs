@@ -185,12 +185,20 @@ public static class AutoPlanner
         }
 
         // ---- Bloques: lo que el asistente propone en la tabla de bloques
+        var fixtureContainers = LooseFixtures.Containers(drawing);
         foreach (var (layer, block) in drawing.BlockGroups)
         {
             var refs = drawing.Blocks.Where(b => Eq(b.Layer, layer) && Eq(b.BlockName, block)).ToList();
             var role = BlockNames.Role(block, layer);
             var foot = refs.Select(b => b.Footprint).FirstOrDefault(x => x != null);
             string? match = catalog.MatchBlock(block);
+            if (role == BlockRole.Otro && match is null && fixtureContainers.Contains(block))
+            {
+                res.SkippedBlocks[(layer, block)] = scope == ModelScope.Luminarias
+                    ? "bloque con luminarias dentro (planta, habitación o zona): sus luminarias se colocan una a una"
+                    : "bloque con luminarias dentro (planta, habitación o zona): sus luminarias las coloca el botón Luminarias";
+                continue;
+            }
             if (role == BlockRole.PiezaDeUnion)
             {
                 res.SkippedBlocks[(layer, block)] = "pieza de unión dibujada como bloque: Revit la crea al unir los tramos";
