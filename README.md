@@ -75,6 +75,7 @@ RevitAutomation/
 |---|---|
 | [@VictorHipp](https://github.com/VictorHipp) | Project author: the **CAD-REV** engine and its five buttons (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), the single tab and the installer |
 | [@flexystock](https://github.com/flexystock) (Luis) | CAD-REV improvements: bends over 90°, riser tees, elbow diagnostics in the report, duct reductions, size changes from labels in cable trays and conduits, lighting fixtures inside blocks |
+| [@raiyacky](https://github.com/raiyacky) | RevitAutomation tools: Tagging, Sheets, PDF/CAD export, Fire-sector regions, Plant rooms and Plumbing (riser shaft, RITE insulation, wet-room valves) |
 
 See also [Contributions](docs/en/08-intellectual-property.md#86-contributions).
 

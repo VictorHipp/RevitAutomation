@@ -73,6 +73,7 @@ RevitAutomation/
 |---|---|
 | [@VictorHipp](https://github.com/VictorHipp) | Autor del proyecto: el motor **CAD-REV** y sus cinco botones (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), la pestaña única y el instalador |
 | [@flexystock](https://github.com/flexystock) (Luis) | Mejoras de CAD-REV: codos de más de 90°, te de bajante, diagnóstico de codos en el informe, reducciones de conductos, cambio de medida por rótulo en bandejas y tubos eléctricos, luminarias en bloques |
+| [@raiyacky](https://github.com/raiyacky) | Herramientas de RevitAutomation: Etiquetado, Planos, Exportar PDF/CAD, Región de sectorización, Salas técnicas y Fontanería (Patinillo, Aislamiento RITE, Llaves de local húmedo) |
 
 Vea también [Contribuciones](docs/es/08-propiedad-intelectual.md#86-contribuciones).
 
