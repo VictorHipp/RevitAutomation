@@ -164,6 +164,8 @@ public sealed class CadDrawing
     public List<CadText> FixtureTexts { get; } = new();
     /// <summary>Luminarias dibujadas con líneas que se han añadido a <see cref="Blocks"/> como bloques equivalentes.</summary>
     public List<LooseFixture> Fixtures { get; } = new();
+    /// <summary>Bloques dinámicos modificados: nombre anónimo («*U23») → nombre del bloque original.</summary>
+    internal Dictionary<string, string> DynamicBlockNames { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Caché de lectura: ¿el bloque tiene dentro dibujo de luminarias?</summary>
     internal Dictionary<object, bool> FixtureBlockCache { get; } = new(ReferenceEqualityComparer.Instance);
     /// <summary>Textos (TEXT y MTEXT). No se construyen: sirven para el inventario y como respaldo de las cotas.</summary>
@@ -176,6 +178,8 @@ public sealed class CadDrawing
     public List<CadEntityInfo> Entities { get; } = new();
     /// <summary>Números de las referencias externas (XREF) sin contenido: no se leen.</summary>
     public HashSet<int> UnloadedXrefs { get; } = new();
+    /// <summary>Números de los bloques «pegados como bloque» (A$C…): su contenido se ha leído como si estuviera suelto.</summary>
+    public HashSet<int> PastedBlocks { get; } = new();
     public List<string> AllLayers { get; } = new();
     public Dictionary<string, int> IgnoredEntityCounts { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Warnings { get; } = new();

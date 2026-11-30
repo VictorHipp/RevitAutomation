@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 433 superadas, 0 fallidas (29-11-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 548 superadas, 0 fallidas (30-11-2026) | Fuera de Revit |
+| Plano pegado como bloque («A$C…», el que hace «Pegar como bloque» de AutoCAD): 7 planos de prueba metidos enteros en un bloque, tal cual y desplazado | Se leen y planifican igual que el plano suelto; en la comparación de planes solo cambian los pegados. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | CAD-REV › Luminarias con `ejemplos/luminarias/luminarias_dificiles.dxf`: paneles girados y con escala, lineal en simetría, aplique con la normal invertida, emergencia, interruptor, bloque dinámico estirado («*U23») y habitaciones tipo (una girada) | 14 colocados en su sitio (6 familias y 8 marcadores), incluidos el bloque dinámico y las 5 luminarias de las habitaciones | Dentro de Revit 2027.4 (29-11-2026) |
 | CAD-REV › Bandejas con `ejemplos/bandejas/bandejas_dificiles.dxf`: bandejas a doble línea (codos a inglete y con arcos, te, cruz, reducciones concéntrica, excéntrica y solo de alto, 45°, 135°) y tubos eléctricos (codo, te, cruz, Ø32 → Ø25) | 8 codos, 2 tes, 2 cruces y 4 reducciones creadas, 0 fallidas | Dentro de Revit 2027.4 (29-11-2026) |
 | CAD-REV › Conductos con `ejemplos/conductos/conductos_dificiles.dxf` (doble línea): reducción concéntrica, EXCÉNTRICA, solo de alto, rectangular → redonda, te con reducción, codos, conductos redondos | 7 codos, 1 te y 7 reducciones creadas, 0 fallidas | Dentro de Revit 2027.4 (29-11-2026) |
@@ -37,7 +38,7 @@ Revise `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados
 
 ## 7.3 Limitaciones conocidas
 
-- Solo se lee el **espacio modelo**. Los arcos y las polilíneas curvas se aproximan por cuerdas. Las XREF sin cargar se avisan, no se leen.
+- Solo se lee el **espacio modelo**. Los arcos y las polilíneas curvas se aproximan por cuerdas. Las XREF sin cargar se avisan, no se leen. Lo pegado como bloque («A$C…») se lee por dentro; otros bloques con nombre que contengan el plano entero, no (salvo sus luminarias): descompóngalos en AutoCAD.
 - Las uniones dependen de las preferencias de enrutamiento del tipo; Revit puede rechazar tramos más cortos que la pieza.
 - Una reducción excéntrica (ejes paralelos desplazados como mucho la mitad de la diferencia de anchos) se une; otra transición descentrada (los ejes ni se cortan ni son paralelos) queda sin unir.
 - Los encuentros de cuatro tuberías los resuelve el técnico (los tubos eléctricos sí llevan cruz desde el 27-11-2026).

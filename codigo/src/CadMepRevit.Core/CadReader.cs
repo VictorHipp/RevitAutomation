@@ -88,6 +88,7 @@ public static class CadReader
             result.Warnings.Add("Capas apagadas en el CAD (se leen igualmente; desactívelas en el mapeo si no las quiere): "
                                 + string.Join(", ", frozenOrOff.Take(10)) + (frozenOrOff.Count > 10 ? "..." : ""));
 
+        result.DynamicBlockNames = DynamicNames(document);
         int count = 0;
         Walk(document.ModelSpace.Entities, result, options, "", 0, ref count);
         LinkLeaders(result);
@@ -105,7 +106,7 @@ public static class CadReader
     }
 
     private static void Walk(IEnumerable<Entity> entities, CadDrawing result, Options options,
-        string inheritedLayer, int depth, ref int count)
+        string inheritedLayer, int depth, ref int count, int pasteLevel = 0)
     {
         foreach (var entity in entities)
         {
@@ -119,12 +120,29 @@ public static class CadReader
             string layer = (own.Length == 0 || own == "0") && inheritedLayer.Length > 0 ? inheritedLayer : own;
             // Inventario: cada entidad recibe un número; los tramos, bloques, textos y cotas lo guardan.
             int index = count;
-            result.Entities.Add(new CadEntityInfo(index, entity.ObjectName ?? entity.GetType().Name, layer, depth));
+            // Un círculo dentro de un bloque explotado llega como elipse redonda: se cuenta como el círculo que es.
+            var round = entity is Ellipse re && IsWholeCircle(re) ? re : null;
+            result.Entities.Add(new CadEntityInfo(index, round != null ? "CIRCLE" : entity.ObjectName ?? entity.GetType().Name, layer, depth));
+            // Dibujo PEGADO COMO BLOQUE (AutoCAD «Pegar como bloque» lo guarda como «A$C…»): no es un aparato, es el
+            // plano entero o un trozo. Lo que tiene dentro se lee como si estuviera suelto en el espacio modelo.
+            if (depth == 0 && entity is Insert pasted && pasteLevel < MaxDepth &&
+                IsPastedDrawing(pasted, DrawingUnits.ToMillimeters(result.HeaderUnit ?? DrawingUnit.Milimetros)))
+            {
+                result.PastedBlocks.Add(index);
+                int before = result.Entities.Count;
+                Walk(PastedContents(pasted), result, options, layer, 0, ref count, pasteLevel + 1);
+                if (pasteLevel == 0)
+                    result.Warnings.Add($"Dibujo pegado como bloque ('{pasted.Block?.Name}', capa '{layer}'): sus {result.Entities.Count - before} " +
+                                        "entidades se leen como si estuvieran sueltas en el plano (no hace falta descomponerlo).");
+                continue;
+            }
             CaptureArrowGeometry(entity, result, layer, 0, false);
             if (depth == 0) CaptureFixtures(entity, result, layer, index);
             if (depth == 0 && entity is Circle circle)
                 result.Circles.Add(new CadCircle(Ocs.ToWcs(circle.Normal, circle.Center.X, circle.Center.Y, circle.Center.Z),
                     circle.Radius, layer, index, Math.Abs(Math.Abs(circle.Normal.Z) - 1) < SlopeRules.Epsilon));
+            if (depth == 0 && round != null)
+                result.Circles.Add(new CadCircle(ToP(round.Center), Radius(round), layer, index, Math.Abs(Math.Abs(round.Normal.Z) - 1) < SlopeRules.Epsilon));
 
             switch (entity)
             {
@@ -186,7 +204,7 @@ public static class CadReader
                     }
                     if (depth == 0)
                     {
-                        string name = BlockName(insert);
+                        string name = BlockName(insert, result);
                         var (position, rotation, mirrored) = Placement(insert);
                         result.Blocks.Add(new CadBlockRef
                         {
@@ -205,7 +223,7 @@ public static class CadReader
                     }
                     if (options.ReadLinesInsideBlocks && depth < MaxDepth)
                     {
-                        try { Walk(insert.Explode(), result, options, layer, depth + 1, ref count); }
+                        try { Walk(ExplodeBlock(insert), result, options, layer, depth + 1, ref count); }
                         catch (Exception ex)
                         {
                             result.Warnings.Add("No se pudo leer el contenido del bloque " + (insert.Block?.Name ?? "?") + ": " + ex.Message);
@@ -218,7 +236,7 @@ public static class CadReader
                 {
                     // No se convierten en elementos (se siguen contando igual que antes). Los textos y las
                     // cotas se guardan además para el inventario y para las medidas del modelado.
-                    string kind = entity.ObjectName ?? entity.GetType().Name;
+                    string kind = round != null ? "CIRCLE" : entity.ObjectName ?? entity.GetType().Name;
                     result.IgnoredEntityCounts[kind] = result.IgnoredEntityCounts.GetValueOrDefault(kind) + 1;
                     CaptureAnnotation(entity, result, layer, index);
                     break;
@@ -244,7 +262,7 @@ public static class CadReader
             switch (e)
             {
                 case Insert ins when ins.Block != null:
-                    foreach (var child in ins.Explode()) CaptureArrowGeometry(child, d, layer, depth + 1, true);
+                    foreach (var child in ExplodeBlock(ins)) CaptureArrowGeometry(child, d, layer, depth + 1, true);
                     break;
                 case Line l when inside: Edge(ToP(l.StartPoint), ToP(l.EndPoint)); break;
                 case Solid solid:
@@ -438,7 +456,7 @@ public static class CadReader
         try
         {
             if (insert.Block?.Entities is not { } defs || !defs.Any(e => e is MText || (e is TextEntity && e is not AttributeDefinition))) return;
-            foreach (var e in insert.Explode())
+            foreach (var e in ExplodeBlock(insert))
             {
                 if (e is AttributeDefinition) continue;
                 string own = e.Layer?.Name ?? "";
@@ -594,7 +612,7 @@ public static class CadReader
             if (entity is Insert ins)
             {
                 if (IsUnloadedXref(ins)) return;
-                string name = BlockName(ins);
+                string name = BlockName(ins, d);
                 if (BlockNames.Role(name, layer) is BlockRole.Luminaria or BlockRole.MandoIluminacion) return;
                 if (!BlockHasFixtures(ins.Block, d, 0)) return;
                 CaptureInside(ins, d, layer, index, name, 1);
@@ -616,7 +634,7 @@ public static class CadReader
             string l = e.Layer?.Name ?? "";
             if (e is Insert n)
             {
-                if (BlockNames.Role(BlockName(n), l) is BlockRole.Luminaria or BlockRole.MandoIluminacion ||
+                if (BlockNames.Role(BlockName(n, d), l) is BlockRole.Luminaria or BlockRole.MandoIluminacion ||
                     BlockHasFixtures(n.Block, d, depth + 1)) { has = true; break; }
             }
             else if (e is not (TextEntity or MText or Dimension or Hatch) && LooseFixtures.IsFixtureLayer(l)) { has = true; break; }
@@ -627,7 +645,7 @@ public static class CadReader
 
     private static void CaptureInside(Insert container, CadDrawing d, string inherited, int index, string group, int depth)
     {
-        foreach (var c in container.Explode())
+        foreach (var c in ExplodeBlock(container))
         {
             if (c is null) continue;
             string own = c.Layer?.Name ?? "";
@@ -635,7 +653,7 @@ public static class CadReader
             if (c is Insert n)
             {
                 if (IsUnloadedXref(n)) continue;
-                string name = n.Block is null ? "" : BlockName(n);
+                string name = n.Block is null ? "" : BlockName(n, d);
                 // Tabla o leyenda de luminarias metida en un bloque («LUM_TABLE_BLOCK»): no es una luminaria; se leen sus textos.
                 bool table = LooseFixtures.IsTableLayer(name) || LooseFixtures.IsTableLayer(l);
                 if (table)
@@ -694,33 +712,174 @@ public static class CadReader
         d.FixtureShapes.Add(new FixtureShape(layer, group, pts.Min(p => p.X), pts.Min(p => p.Y), pts.Max(p => p.X), pts.Max(p => p.Y), pts, index));
     }
 
+    /// <summary>Un bloque pegado con al menos estas entidades, o así de grande, es un trozo de plano (no un símbolo).</summary>
+    public const int PastedDrawingMinEntities = 20;
+
+    /// <summary>
+    /// Bloque que es un trozo de plano pegado con «Pegar como bloque» de AutoCAD (Ctrl+Mayús+V): su nombre empieza por
+    /// «A$C» y tiene muchas entidades o mide como un dibujo (<see cref="PlanDefaults.MaxApplianceFootprintMm"/>). No es
+    /// un aparato: se lee por dentro. Un símbolo suelto pegado así (pocas entidades y pequeño) sigue como bloque.
+    /// </summary>
+    internal static bool IsPastedDrawing(Insert insert, double unitToMm)
+    {
+        if (insert.Block is not { } b || !(b.Name ?? "").StartsWith("A$C", StringComparison.OrdinalIgnoreCase) || IsUnloadedXref(insert)) return false;
+        int n = b.Entities.Count();
+        if (n == 0) return false;
+        if (n >= PastedDrawingMinEntities) return true;
+        return MeasureFootprint(insert, Placement(insert).Rotation) is { } f &&
+               Math.Max(f.SizeX, f.SizeY) * unitToMm >= PlanDefaults.MaxApplianceFootprintMm;
+    }
+
+    /// <summary>
+    /// Lo que hay dentro de un bloque pegado, en coordenadas del plano. Si está insertado tal cual (en su punto base,
+    /// sin giro ni escala), sus entidades se leen directamente (sin copiarlas: los rótulos siguen unidos a sus
+    /// directrices); si no, explotado.
+    /// </summary>
+    private static IEnumerable<Entity> PastedContents(Insert insert)
+    {
+        var b = insert.Block!;
+        var basePoint = b.BlockEntity?.BasePoint ?? new CSMath.XYZ(0, 0, 0);
+        var n = insert.Normal;
+        bool asIs = Math.Abs(insert.InsertPoint.X - basePoint.X) < 1e-9 && Math.Abs(insert.InsertPoint.Y - basePoint.Y) < 1e-9 &&
+                    Math.Abs(insert.InsertPoint.Z - basePoint.Z) < 1e-9 && Math.Abs(insert.Rotation) < 1e-12 &&
+                    Math.Abs(insert.XScale - 1) < 1e-12 && Math.Abs(insert.YScale - 1) < 1e-12 && Math.Abs(insert.ZScale - 1) < 1e-12 &&
+                    Math.Abs(n.X) < 1e-12 && Math.Abs(n.Y) < 1e-12 && n.Z > 0;
+        return asIs ? b.Entities.ToList() : ExplodeBlock(insert);
+    }
+
+    /// <summary>Elipse que es un círculo entero (así llegan los círculos de un bloque explotado).</summary>
+    private static bool IsWholeCircle(Ellipse e)
+    {
+        double sweep = Math.Abs(e.EndParameter - e.StartParameter);
+        return Math.Abs(e.RadiusRatio - 1) < 1e-6 && (sweep < 1e-9 || sweep >= 2 * Math.PI - 1e-6) && Radius(e) > 0;
+    }
+
+    private static double Radius(Ellipse e)
+    {
+        var m = e.MajorAxisEndPoint;
+        return Math.Sqrt(m.X * m.X + m.Y * m.Y + m.Z * m.Z);
+    }
+
     /// <summary>
     /// Nombre con el que se reconoce el bloque. Un bloque DINÁMICO modificado (estirado, con otra visibilidad…) se guarda
     /// en el archivo como una copia anónima («*U23»); su nombre de verdad es el del bloque original, que AutoCAD enlaza
-    /// con la XData «AcDbBlockRepBTag» de la copia (un entero 1 y el identificador del original).
+    /// con la XData «AcDbBlockRepBTag» de la copia (un entero 1 y el identificador del original). Los nombres se
+    /// resuelven al empezar a leer (<see cref="DynamicNames"/>): un bloque explotado es una copia sin documento.
     /// </summary>
-    internal static string BlockName(Insert insert) => EffectiveName(insert.Block);
-
-    internal static string EffectiveName(ACadSharp.Tables.BlockRecord? block)
+    internal static string BlockName(Insert insert, CadDrawing d)
     {
+        var block = insert.Block;
         if (block is null) return "(sin nombre)";
         string name = block.Name ?? "";
         if (!BlockNames.IsAnonymous(name)) return name;
-        try
-        {
-            if (block.Source?.Name is { Length: > 0 } source && !BlockNames.IsAnonymous(source)) return source;
-            foreach (var (app, data) in block.ExtendedData)
-            {
-                if (!string.Equals(app.Name, ACadSharp.Tables.AppId.BlockRepBTag, StringComparison.OrdinalIgnoreCase)) continue;
-                foreach (var record in data.Records)
-                    if (record is ACadSharp.XData.IExtendedDataHandleReference h &&
-                        block.Document?.GetCadObject(h.Value) is ACadSharp.Tables.BlockRecord original &&
-                        original.Name is { Length: > 0 } originalName && !BlockNames.IsAnonymous(originalName))
-                        return originalName;
-            }
-        }
-        catch { /* XData ilegible: se queda el nombre anónimo */ }
+        if (d.DynamicBlockNames.TryGetValue(name, out var original)) return original;
+        try { if (block.Source?.Name is { Length: > 0 } source && !BlockNames.IsAnonymous(source)) return source; }
+        catch { /* sin bloque de origen */ }
         return name;
+    }
+
+    /// <summary>Nombre anónimo («*U23») → nombre del bloque dinámico original, para todos los bloques del archivo.</summary>
+    private static Dictionary<string, string> DynamicNames(CadDocument document)
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in document.BlockRecords)
+        {
+            try
+            {
+                if (block?.Name is not { Length: > 0 } name || !BlockNames.IsAnonymous(name)) continue;
+                foreach (var (app, data) in block.ExtendedData)
+                {
+                    if (!string.Equals(app.Name, ACadSharp.Tables.AppId.BlockRepBTag, StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (var record in data.Records)
+                        if (record is ACadSharp.XData.IExtendedDataHandleReference h &&
+                            document.GetCadObject(h.Value) is ACadSharp.Tables.BlockRecord original &&
+                            original.Name is { Length: > 0 } originalName && !BlockNames.IsAnonymous(originalName))
+                            map[name] = originalName;
+                }
+            }
+            catch { /* XData ilegible: se queda el nombre anónimo */ }
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// Explota un bloque (sus entidades en coordenadas del plano). ACadSharp transforma bien líneas, arcos, polilíneas
+    /// y textos, pero no los BLOQUES que hay dentro: a uno girado le cambia las escalas (girado 30°: −0,37 y 1,37 en vez
+    /// de 1 y 1) y a uno con la normal invertida le mueve el punto al revés. Aquí se recalculan su punto, giro y escala
+    /// a partir del bloque sin explotar (con la normal hacia arriba; la simetría queda como escala Y negativa).
+    /// </summary>
+    internal static List<Entity> ExplodeBlock(Insert container)
+    {
+        var exploded = container.Explode().ToList();
+        var raws = container.Block?.Entities.OfType<Insert>().ToList() ?? new List<Insert>();
+        var copies = exploded.OfType<Insert>().ToList();
+        var rawLeaders = container.Block?.Entities.OfType<MultiLeader>().ToList() ?? new List<MultiLeader>();
+        var leaderCopies = exploded.OfType<MultiLeader>().ToList();
+        if (raws.Count != copies.Count) raws.Clear();
+        if (rawLeaders.Count != leaderCopies.Count) rawLeaders.Clear();
+        if (raws.Count == 0 && rawLeaders.Count == 0) return exploded;
+        var basePoint = container.Block?.BlockEntity?.BasePoint ?? new CSMath.XYZ(0, 0, 0);
+        double cc = Math.Cos(container.Rotation), cs = Math.Sin(container.Rotation);
+        var ip = container.InsertPoint;
+        // Punto del bloque (sus coordenadas) → plano: escala, giro, punto de inserción y sistema del objeto.
+        P3 ToWorld(P3 p)
+        {
+            double px = (p.X - basePoint.X) * container.XScale, py = (p.Y - basePoint.Y) * container.YScale, pz = (p.Z - basePoint.Z) * container.ZScale;
+            return Ocs.ToWcs(container.Normal, ip.X + cc * px - cs * py, ip.Y + cs * px + cc * py, ip.Z + pz);
+        }
+        for (int i = 0; i < raws.Count; i++)
+        {
+            var raw = raws[i];
+            var copy = copies[i];
+            try
+            {
+                var rn = raw.Normal;
+                var rp = raw.InsertPoint;
+                P3 at = Ocs.ToWcs(rn, rp.X, rp.Y, rp.Z);
+                P3 origin = Ocs.ToWcs(rn, 0, 0, 0);
+                P3 world = ToWorld(at);
+                double c = Math.Cos(raw.Rotation), s = Math.Sin(raw.Rotation);
+                P3 Axis(double x, double y)
+                {
+                    var v = Ocs.ToWcs(rn, x, y, 0);
+                    var w = ToWorld(new P3(at.X + v.X - origin.X, at.Y + v.Y - origin.Y, at.Z + v.Z - origin.Z));
+                    return new P3(w.X - world.X, w.Y - world.Y, 0);
+                }
+                var ex = Axis(c * raw.XScale, s * raw.XScale);
+                var ey = Axis(-s * raw.YScale, c * raw.YScale);
+                double lx = Math.Sqrt(ex.X * ex.X + ex.Y * ex.Y), ly = Math.Sqrt(ey.X * ey.X + ey.Y * ey.Y);
+                if (!(lx > 1e-12) || !(ly > 1e-12) || !double.IsFinite(world.X) || !double.IsFinite(world.Y)) continue;
+                bool mirrored = ex.X * ey.Y - ex.Y * ey.X < 0;
+                double rotation = Math.Atan2(ex.Y, ex.X);
+                if (rotation < 0) rotation += 2 * Math.PI;
+                copy.Normal = new CSMath.XYZ(0, 0, 1);
+                copy.InsertPoint = new CSMath.XYZ(world.X, world.Y, world.Z);
+                copy.Rotation = rotation;
+                copy.XScale = lx;
+                copy.YScale = mirrored ? -ly : ly;
+                copy.ZScale = raw.ZScale * container.ZScale;
+            }
+            catch { /* se queda la copia de ACadSharp */ }
+        }
+        // Directrices múltiples (MLEADER): ACadSharp no las mueve; se llevan al plano su texto y sus flechas.
+        CSMath.XYZ W(CSMath.XYZ p) { var w = ToWorld(ToP(p)); return new CSMath.XYZ(w.X, w.Y, w.Z); }
+        for (int i = 0; i < rawLeaders.Count; i++)
+        {
+            try
+            {
+                if (rawLeaders[i].ContextData is not { } raw || leaderCopies[i].ContextData is not { } copy ||
+                    ReferenceEquals(raw, copy)) continue;
+                copy.TextLocation = W(raw.TextLocation);
+                var rawLines = raw.LeaderRoots.SelectMany(r => r.Lines).ToList();
+                var copyLines = copy.LeaderRoots.SelectMany(r => r.Lines).ToList();
+                if (rawLines.Count != copyLines.Count) continue;
+                for (int l = 0; l < rawLines.Count; l++)
+                    if (rawLines[l].Points.Count == copyLines[l].Points.Count && !ReferenceEquals(rawLines[l].Points, copyLines[l].Points))
+                        for (int k = 0; k < rawLines[l].Points.Count; k++) copyLines[l].Points[k] = W(rawLines[l].Points[k]);
+            }
+            catch { /* se queda la copia de ACadSharp */ }
+        }
+        return exploded;
     }
 
     /// <summary>
@@ -808,7 +967,7 @@ public static class CadReader
                             break;
                         }
                         case Insert nested:
-                            if (depth < MaxDepth) Collect(nested.Explode(), depth + 1);
+                            if (depth < MaxDepth) Collect(ExplodeBlock(nested), depth + 1);
                             break;
                         // Anotaciones: no forman parte del objeto y el lector las transforma mal al explotar.
                         case Hatch: case TextEntity: case MText: case Leader: case MultiLeader: case Dimension: case Viewport:
@@ -824,7 +983,7 @@ public static class CadReader
                     }
                 }
             }
-            Collect(insert.Explode(), 0);
+            Collect(ExplodeBlock(insert), 0);
             pts.RemoveAll(p => double.IsNaN(p.X) || double.IsNaN(p.Y) || double.IsInfinity(p.X) || double.IsInfinity(p.Y));
             RemoveOutliers(pts);
             return Footprint.Fit(pts, angles, circles);

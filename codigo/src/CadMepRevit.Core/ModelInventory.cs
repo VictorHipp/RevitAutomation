@@ -66,6 +66,7 @@ public static class ModelInventory
     public const string ReasonDimension = "Cota (anotación para las medidas del modelado)";
     public const string ReasonXref = "Referencia externa (XREF) sin cargar: su contenido no está en el archivo";
     public const string ReasonNested = "Entidad dentro de un bloque (se representa con el bloque)";
+    public const string ReasonPasted = "Dibujo pegado como bloque (A$C…): no es un elemento; lo que tiene dentro se cuenta entidad a entidad";
     public const string ReasonZero = "Geometría de longitud cero";
     public const string ReasonDiscarded = "Descartada al preparar la red (tramo más corto que la longitud mínima, línea sin pareja en doble línea o resto de una pieza especial)";
 
@@ -96,6 +97,7 @@ public static class ModelInventory
             if (type == "INSERT")
             {
                 if (d.UnloadedXrefs.Contains(e.Index)) result.Entities.Add(Out(false, ReasonXref));
+                else if (e.Depth == 0 && d.PastedBlocks.Contains(e.Index)) result.Entities.Add(Out(false, ReasonPasted));
                 else if (e.Depth > 0) result.Entities.Add(Out(false, ReasonNested));
                 else if (input.Blocks.TryGetValue(e.Index, out var b)) result.Entities.Add(Out(b.Modeled, b.What));
                 else result.Entities.Add(Out(false, "Bloque no colocado"));

@@ -9,7 +9,8 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 433 passed, 0 failed (2026-11-29) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 548 passed, 0 failed (2026-11-30) | Outside Revit |
+| Drawing pasted as a block («A$C…», what AutoCAD's «Paste as Block» creates): 7 test drawings put whole inside a block, as is and moved | Read and planned the same as the loose drawing; in the plan comparison only the pasted ones change. Inside Revit, pending | Outside Revit (2026-11-30) |
 | CAD-REV › Luminarias with `ejemplos/luminarias/luminarias_dificiles.dxf`: rotated and scaled panels, mirrored linear fixture, wall light with inverted normal, emergency light, switch, stretched dynamic block («*U23») and typical rooms (one rotated) | 14 placed where they belong (6 families and 8 markers), including the dynamic block and the 5 luminaires of the rooms | Inside Revit 2027.4 (2026-11-29) |
 | CAD-REV › Bandejas with `ejemplos/bandejas/bandejas_dificiles.dxf`: double-line cable trays (mitred and arc bends, tee, cross, concentric, eccentric and height-only reducers, 45°, 135°) and conduits (elbow, tee, cross, Ø32 → Ø25) | 8 elbows, 2 tees, 2 crosses and 4 reducers created, 0 failed | Inside Revit 2027.4 (2026-11-29) |
 | CAD-REV › Conductos with `ejemplos/conductos/conductos_dificiles.dxf` (double line): concentric, ECCENTRIC and height-only reducers, rectangular → round, tee with reducer, elbows, round ducts | 7 elbows, 1 tee and 7 reducers created, 0 failed | Inside Revit 2027.4 (2026-11-29) |
@@ -37,7 +38,7 @@ Check `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados�
 
 ## 7.3 Known limitations
 
-- Only **model space** is read. Arcs and curved polylines are approximated by chords. Unloaded XREFs are reported, not read.
+- Only **model space** is read. Arcs and curved polylines are approximated by chords. Unloaded XREFs are reported, not read. Content pasted as a block («A$C…») is read inside; other named blocks holding the whole drawing are not (except their luminaires): explode them in AutoCAD.
 - Fittings depend on the type's Routing Preferences; Revit can reject runs shorter than the fitting.
 - An eccentric reducer (parallel axes offset by at most half the width difference) is joined; any other off-centre transition (axes neither intersect nor parallel) is left unjoined.
 - Four-way pipe junctions are left for the technician (electrical conduits get crosses since 2026-11-27).

@@ -7,7 +7,7 @@ La guía rápida que se instala con el complemento es [`codigo/docs/Guia_CadMepR
 ## 3.1 Antes de empezar
 
 - Use un **proyecto** de Revit creado con la plantilla «Sistemas» o «Mecánica»: trae tipos de tubería, conducto, bandeja y tubo, y sus sistemas. Con «Arquitectura» no hay tipos MEP.
-- En el CAD, cada red en su propia capa (`AF`, `ACS`, `SANEAMIENTO`, `P-PIPE`, `M-HVAC-DUCT`, `E-POWR-CNDT`…), dibujada con LÍNEA o POLILÍNEA en el espacio modelo.
+- En el CAD, cada red en su propia capa (`AF`, `ACS`, `SANEAMIENTO`, `P-PIPE`, `M-HVAC-DUCT`, `E-POWR-CNDT`…), dibujada con LÍNEA o POLILÍNEA en el espacio modelo. Si el plano se pegó con «Pegar como bloque» de AutoCAD (todo queda en un bloque «A$C…»), se lee igual: no hace falta descomponerlo.
 - Recomendado: vincule el mismo DWG en el proyecto (Insertar › Vincular CAD) para que el modelo quede alineado con la arquitectura.
 
 ## 3.2 Usar un botón de CAD-REV
