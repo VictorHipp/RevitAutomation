@@ -1,4 +1,4 @@
-# Plano pegado como bloque («A$C…») y bloques de dentro de un bloque explotado (30-11-2026)
+# Plano pegado como bloque («A$C…»), bloques de dentro de un bloque explotado y tuberías frigoríficas (30-11-2026)
 
 ## 1. Motivo
 
@@ -47,9 +47,43 @@ salvar descomponiendo el bloque en AutoCAD; ahora se lee directamente.
 | Comparación de planes (65 planos, cinco botones, 340 combinaciones) | Solo cambian los planos pegados (antes no se leía nada de ellos); los demás, idénticos | Fuera de Revit |
 | `ejemplos/pegado_como_bloque/codos_pegados_como_bloque.dxf` en Revit | Pendiente: deben salir los mismos 13 codos que con `codos_dificiles.dxf`, desplazados 5 m en X y 3 m en Y | Revit |
 
-## 4. Pendiente
+## 4. El plano real: tuberías frigoríficas de un programa de climatización
 
-- Probarlo en Revit con el plano real que lo destapó y con el de ejemplo.
+El plano que lo destapó (planta de cubierta, exportado de un programa de diseño de climatización VRF y pegado como
+bloque en otro DWG) tiene además:
+
+- Dibujado en **metros** con la cabecera en milímetros: ya se corregía solo (`LayerPlanning.FixImplausibleUnits`).
+- Tuberías frigoríficas en `…_PIPE_REFRIGERANT`: cada línea es el par de tubos (líquido y gas), con un rótulo en
+  pulgadas «3/8:5/8» (o «1/2:3/4:7/8», líquido, aspiración y descarga) y su línea de referencia en la capa
+  `…_PIPE_REFRIGERANT_INDEX`.
+- 16 unidades exteriores (`…_ODU_…`) y 16 huecos de montante.
+
+Cambios (30-11-2026, segunda parte):
+
+1. `MepKinds` (`LayerMapping.cs`): las capas con la palabra `INDEX`, `IDX`, `LABEL` o `LABELS` son de rótulos (no
+   tramos). Antes las líneas de referencia salían como 16 trocitos de tubería de 290 mm con 12 huecos sin cerrar.
+2. `SizeAnnotations.RefrigerantSizesMm`: «a:b» o «a:b:c» con fracciones de pulgada (1/2, 1/4, 1/8, 1/16, también
+   «1 1/8», con o sin Ø y comillas) es un rótulo de tubería frigorífica: diámetros EXTERIORES del tubo de cobre
+   (3/8" → 9,53 mm, 5/8" → 15,88 mm). La línea se modela como UN tubo con el mayor (el de gas); el informe lo dice
+   («Tuberías frigoríficas: …»). «1:50», «E 1:100», «1/50» o una hora no son rótulos. Los rótulos se unen a su tubo por
+   su línea de referencia, como cualquier otro.
+3. `BlockNames.IsOutdoorUnit`: «ODU», «UNIDAD EXTERIOR», «CONDENSADORA», «OUTDOOR UNIT» son equipos (antes «no se
+   reconoce su función»); los coloca **Tuberías** (como bombas y depósitos, `ModelScopes.IsWaterEquipment`) y, si no
+   quedan unidos a un extremo de su tubería, a cota 0 (apoyados en el suelo o la cubierta, SUPUESTA).
+
+Resultado del plano real con el botón Tuberías (analizador, sin Revit): 55 tramos (antes 71, con los trocitos de las
+líneas de referencia), 39 codos, todos los tramos con la medida de su rótulo (Ø16, Ø19 y Ø22), 16 unidades exteriores
+unidas a su tubería, 1 esquina sin cerrar (un hueco de casi 2 m en el propio dibujo). Plano sintético equivalente,
+sin nada del real: `ejemplos/pegado_como_bloque/frigorificas_pegadas.dxf` (`RefrigerantCaseTests`). Comparación de
+planes: solo cambian ese plano, el real y la clasificación de la capa de rótulos `…_LUMKEY_IDX` de un plano de DIALux
+(de «desconocida» a «rótulos»; su plan no cambia). Pruebas: 557 superadas.
+
+## 5. Pendiente
+
+- Probarlo en Revit con el plano real que lo destapó y con los de ejemplo.
+- Tuberías frigoríficas: modelar los dos tubos (líquido y gas) en paralelo, y un sistema de tubería frigorífica en el
+  proyecto (la plantilla de fontanería no lo trae: se usa el que proponga el plan). En una cubierta, los tubos van a la
+  altura por defecto y las unidades exteriores unidas a ellos, a esa altura.
 - Bloques CON NOMBRE que contienen el plano entero (no «A$C»): siguen sin leerse por dentro, salvo sus luminarias
   (`LooseFixtures`). Si aparecen en planos reales, se puede ampliar la regla (por tamaño).
 - Un bloque pegado con escala distinta en X e Y y bloques girados dentro (cizalla) no se puede representar con giro y

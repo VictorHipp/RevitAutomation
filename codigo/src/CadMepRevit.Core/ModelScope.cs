@@ -66,12 +66,16 @@ public static class ModelScopes
         role is BlockRole.Terminal or BlockRole.Conector || role == BlockRole.Equipo && !IsWaterEquipment(blockName) ||
         role == BlockRole.Accesorio && BlockNames.IsDuctAccessory(blockName);
 
-    /// <summary>Equipo solo de agua (bombas, depósitos, grupos de presión, filtros, calderas…): lo coloca «Tuberías», no «Conductos».</summary>
+    /// <summary>
+    /// Equipo solo de tuberías (bombas, depósitos, grupos de presión, filtros, calderas… y unidades exteriores de
+    /// climatización, unidas a las tuberías frigoríficas): lo coloca «Tuberías», no «Conductos».
+    /// </summary>
     public static bool IsWaterEquipment(string blockName)
     {
         string u = BlockNames.Clean(blockName ?? "").ToUpperInvariant();
         return new[] { "BOMBA", "DEPOSITO", "DEPÓSITO", "GRUPOPRESION", "GRUPO DE PRESI", "FILTRO", "CALDERA", "ACUMULADOR",
-                       "INTERCAMBIADOR", "HUMECTADOR", "DOSIFICADOR", "TERMO", "CALENTADOR" }.Any(u.Contains);
+                       "INTERCAMBIADOR", "HUMECTADOR", "DOSIFICADOR", "TERMO", "CALENTADOR" }.Any(u.Contains)
+               || BlockNames.IsOutdoorUnit(blockName ?? "");
     }
 
     /// <summary>Botón que coloca los bloques de esta función (para explicar en el informe por qué otro no lo hace).</summary>
@@ -118,6 +122,9 @@ public static class BlockElevations
                 return (1500, true);
             case BlockRole.Dispositivo:
                 return (1500, true);
+            // Unidad exterior de climatización: apoyada en el suelo o la cubierta del nivel.
+            case BlockRole.Equipo when BlockNames.IsOutdoorUnit(blockName ?? ""):
+                return (0, true);
             default:
                 return (PlanDefaults.HeightAboveLevelMm, false);
         }

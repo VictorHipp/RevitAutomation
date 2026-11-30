@@ -29,6 +29,8 @@ Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qu
 
 **Uniones y cruces.** Tuberías: codos, tes y reducciones (las cruces de cuatro tubos quedan para el técnico). Conductos, bandejas y tubos eléctricos: codos, tes, cruces y reducciones. En los planos exportados de Revit, un tubo cortado donde pasa otro es un cruce a distinta cota: se modela recto y sin unir, y el informe lo dice. Las bajantes dibujadas con círculos toman el diámetro de su tubo; un círculo más pequeño que su tubo sin rótulo SUBE o BAJA cerca no se modela y aparece en el informe como «REVISAR».
 
+**Tuberías frigoríficas.** En los planos de climatización (VRF, splits) cada línea es el par de tubos de cobre y su rótulo da las medidas en pulgadas: «3/8:5/8» (líquido y gas) o «1/2:3/4:7/8» (líquido, aspiración y descarga). Tuberías modela UN tubo por línea con el diámetro exterior del mayor (el de gas); el de líquido no se modela, y el informe lo dice. Las capas de rótulos con su línea de referencia (`…_INDEX`, `…_IDX`, `…_LABEL`) no son tubería. Las unidades exteriores (bloques «…_ODU_…», «UNIDAD EXTERIOR», «CONDENSADORA») las coloca también Tuberías.
+
 ## 3.4 Pendientes
 
 Dibuje la pendiente con texto (`2 %`, `i=1,5 %`, `2 ‰`…) y una flecha hacia donde baja el agua. Se reconocen flechas de líneas, triángulos, rellenos, polilíneas de ancho variable, directrices y bloques. Una etiqueta vale para todo el recorrido hasta la siguiente te o cruz. Sin etiqueta válida, o con empates o votos contrarios, el recorrido queda horizontal y el informe dice qué revisar y dónde.

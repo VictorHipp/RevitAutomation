@@ -224,9 +224,20 @@ public static class BlockNames
         // Accesorios antes que dispositivos: «XX_ACC_CompuertaCortafuegos» es una compuerta, no un sensor.
         if (IsDuctAccessory(blockName) || Any("VALVULA", "VÁLVULA", "VALVE", "FILTRO", "GRIFO", "LLAVE DE PASO", "CONTADOR")) return BlockRole.Accesorio;
         if (Any("TERMOSTATO", "THERMOSTAT", "SENSOR", "SONDA", "DETECTOR", "ACC_")) return BlockRole.Dispositivo;
-        if (Any("FANCOIL", "FAN COIL", "VENTILADOR", "EXTRACTOR", "EQM", "EQUIPO", "CALDERA", "CLIMATIZADOR", "RECUPERADOR", "UTA", "SPLIT", "CASSETTE") || Word("FAN"))
+        if (Any("FANCOIL", "FAN COIL", "VENTILADOR", "EXTRACTOR", "EQM", "EQUIPO", "CALDERA", "CLIMATIZADOR", "RECUPERADOR", "UTA", "SPLIT", "CASSETTE") || Word("FAN")
+            || IsOutdoorUnit(blockName))
             return BlockRole.Equipo;
         return BlockRole.Otro;
+    }
+
+    /// <summary>
+    /// Unidad exterior de climatización (VRF, split, bomba de calor): «…_ODU_…», «UNIDAD EXTERIOR», «CONDENSADORA».
+    /// Va unida a las tuberías frigoríficas (la coloca «Tuberías») y apoyada en el suelo o la cubierta.
+    /// </summary>
+    public static bool IsOutdoorUnit(string blockName)
+    {
+        string u = PipeNetworks.Normalize(Clean(blockName ?? ""));
+        return Regex.IsMatch(u, @"(^|[^A-Z])(ODU|ODUS)([^A-Z]|$)|UNIDAD(ES)? EXTERIOR|UD\.? EXTERIOR|CONDENSADORA|OUTDOOR UNIT");
     }
 
     /// <summary>Accesorio que va en un conducto (compuerta, regulador, silenciador); los demás van en tuberías.</summary>

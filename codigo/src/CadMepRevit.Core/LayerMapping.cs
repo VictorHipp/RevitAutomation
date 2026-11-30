@@ -57,7 +57,10 @@ public static class MepKinds
         // llegan también como bloques. No son tramos.
         // RISE/DROP: símbolos de subidas y bajadas; FIXT/LITE/FIRE/COMM: aparatos y luminarias dibujados como líneas
         // (llegan también como bloques). RADIO: radios de cobertura de extintores, BIE o detectores.
-        if (Word("IDEN", "ANNO", "NOTE", "DIMS", "SYMB", "TAG", "PATT", "EQPM", "CDFF", "RDFF", "GRIL", "DETL", "RISE", "DROP", "FIXT", "LITE", "FIRE", "COMM")
+        // INDEX/IDX/LABEL: rótulos de medida con su línea de referencia («…_PIPE_REFRIGERANT_INDEX» de los programas de
+        // climatización): las líneas llevan el rótulo hasta el tubo, no son tubo.
+        if (Word("IDEN", "ANNO", "NOTE", "DIMS", "SYMB", "TAG", "PATT", "EQPM", "CDFF", "RDFF", "GRIL", "DETL", "RISE", "DROP", "FIXT", "LITE", "FIRE", "COMM",
+                 "INDEX", "IDX", "LABEL", "LABELS")
             || Has("RADIO"))
             return MepKind.NoImportar;
         // Capas con el nombre de una categoría de Revit que NO es un tramo (planos exportados con la tabla de capas por

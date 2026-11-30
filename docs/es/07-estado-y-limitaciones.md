@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 548 superadas, 0 fallidas (30-11-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 557 superadas, 0 fallidas (30-11-2026) | Fuera de Revit |
+| Plano real de tuberías frigoríficas pegado como bloque (cubierta con 16 unidades exteriores) con el botón Tuberías | Antes «no hay nada que modele»; ahora 55 tramos y 39 codos con la medida de sus rótulos «3/8:5/8» y las 16 unidades exteriores. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | Plano pegado como bloque («A$C…», el que hace «Pegar como bloque» de AutoCAD): 7 planos de prueba metidos enteros en un bloque, tal cual y desplazado | Se leen y planifican igual que el plano suelto; en la comparación de planes solo cambian los pegados. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | CAD-REV › Luminarias con `ejemplos/luminarias/luminarias_dificiles.dxf`: paneles girados y con escala, lineal en simetría, aplique con la normal invertida, emergencia, interruptor, bloque dinámico estirado («*U23») y habitaciones tipo (una girada) | 14 colocados en su sitio (6 familias y 8 marcadores), incluidos el bloque dinámico y las 5 luminarias de las habitaciones | Dentro de Revit 2027.4 (29-11-2026) |
 | CAD-REV › Bandejas con `ejemplos/bandejas/bandejas_dificiles.dxf`: bandejas a doble línea (codos a inglete y con arcos, te, cruz, reducciones concéntrica, excéntrica y solo de alto, 45°, 135°) y tubos eléctricos (codo, te, cruz, Ø32 → Ø25) | 8 codos, 2 tes, 2 cruces y 4 reducciones creadas, 0 fallidas | Dentro de Revit 2027.4 (29-11-2026) |
@@ -46,6 +47,7 @@ Revise `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados
 - Las reducciones de saneamiento son concéntricas (la excéntrica necesita una familia que no hay).
 - Zonas de equipos dibujadas con mucho detalle (filtros, válvulas y bridas con líneas sueltas) pueden dar piezas de anchos raros: revíselas.
 - Los marcadores 3D (`DirectShape`) no tienen conectores: no se conectan ni forman sistemas.
+- Tuberías frigoríficas: un tubo por línea con el diámetro del mayor (gas); el de líquido no se modela.
 - Los bloques en simetría se colocan girados, no reflejados: revíselos si su familia no es simétrica. Los bloques dinámicos se reconocen por su nombre original solo si el archivo conserva el enlace de AutoCAD (`AcDbBlockRepBTag`); si no, quedan como «*U…».
 - Las familias basadas en cara o con anfitrión no se colocan directamente (las de techo se apoyan en un plano de referencia horizontal «CAD-REV · techo …»); si no, se crea un marcador y se informa.
 - No se crean puertas, ventanas, suelos ni circuitos eléctricos.

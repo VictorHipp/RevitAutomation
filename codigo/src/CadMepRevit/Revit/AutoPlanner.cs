@@ -361,6 +361,13 @@ public static class AutoPlanner
                                      "diámetro de un tubo dibujado con su eje): ahí se pone una reducción, entre los dos rótulos.");
         var explicitDucts = scope == ModelScope.Conductos ? ReadDuctChanges(drawing, plan, catalog, k, translation, tol) : [];
         AssignSizesFromLabels(drawing, plan, catalog, k, translation, tol, res);
+        // Tuberías frigoríficas: el rótulo «3/8:5/8» es el par de tubos (líquido y gas) que la línea representa.
+        if (scope == ModelScope.Tuberias &&
+            drawing.Texts.Where(t => SizeAnnotations.RefrigerantSizesMm(t.Value) != null).ToList() is { Count: > 0 } refrigerant)
+            res.DefaultDecisions.Add($"Tuberías frigoríficas: {refrigerant.Count} rótulos con las medidas del par de tubos en pulgadas " +
+                                     $"(p. ej. «{refrigerant[0].Value.Trim()}»: líquido y gas; con tres, líquido, aspiración y descarga). " +
+                                     "Cada línea del plano se modela como UN tubo con el diámetro exterior del mayor (el de gas); " +
+                                     "el de líquido no se modela.");
         if (originalPipeSizes.Count > 0 && plan.Network.Gaps.Any(g => g.Closed))
             foreach (var s in plan.Network.Segments)
                 if (originalPipeSizes.TryGetValue((s.Layer, s.Start, s.End, s.WidthMm), out var previous))

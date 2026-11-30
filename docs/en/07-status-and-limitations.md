@@ -9,7 +9,8 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 548 passed, 0 failed (2026-11-30) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 557 passed, 0 failed (2026-11-30) | Outside Revit |
+| Real refrigerant-pipe drawing pasted as a block (roof with 16 outdoor units) with the Tuberías button | Before «no hay nada que modele»; now 55 runs and 39 elbows sized from their «3/8:5/8» labels, plus the 16 outdoor units. Inside Revit, pending | Outside Revit (2026-11-30) |
 | Drawing pasted as a block («A$C…», what AutoCAD's «Paste as Block» creates): 7 test drawings put whole inside a block, as is and moved | Read and planned the same as the loose drawing; in the plan comparison only the pasted ones change. Inside Revit, pending | Outside Revit (2026-11-30) |
 | CAD-REV › Luminarias with `ejemplos/luminarias/luminarias_dificiles.dxf`: rotated and scaled panels, mirrored linear fixture, wall light with inverted normal, emergency light, switch, stretched dynamic block («*U23») and typical rooms (one rotated) | 14 placed where they belong (6 families and 8 markers), including the dynamic block and the 5 luminaires of the rooms | Inside Revit 2027.4 (2026-11-29) |
 | CAD-REV › Bandejas with `ejemplos/bandejas/bandejas_dificiles.dxf`: double-line cable trays (mitred and arc bends, tee, cross, concentric, eccentric and height-only reducers, 45°, 135°) and conduits (elbow, tee, cross, Ø32 → Ø25) | 8 elbows, 2 tees, 2 crosses and 4 reducers created, 0 failed | Inside Revit 2027.4 (2026-11-29) |
@@ -46,6 +47,7 @@ Check `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados�
 - Sanitary reductions are concentric (eccentric needs a family that is not available).
 - Equipment areas drawn in great detail (filters, valves and flanges as loose lines) may yield odd-width pieces: review them.
 - 3D markers (`DirectShape`) have no connectors: they do not connect or form systems.
+- Refrigerant pipes: one pipe per line with the diameter of the largest (gas); the liquid pipe is not modelled.
 - Mirrored blocks are placed rotated, not mirrored: check them if their family is not symmetric. Dynamic blocks are recognised by their original name only when the file keeps AutoCAD's link to it (`AcDbBlockRepBTag`); otherwise they stay «*U…».
 - Face-based or hosted families are not placed directly (ceiling families are hosted on a horizontal reference plane «CAD-REV · techo …»); otherwise a marker is created and reported.
 - Doors, windows, floors and electrical circuits are not created.

@@ -29,6 +29,8 @@ If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es
 
 **Fittings and crossings.** Pipes: elbows, tees and reductions (four-way crosses are left for the technician). Ducts, cable trays and electrical conduits: elbows, tees, crosses and reductions. In drawings exported from Revit, a pipe cut where another passes is a crossing at a different level: it is modelled straight and unjoined, and the report says so. Risers drawn as circles take the diameter of their pipe; a circle smaller than its pipe with no SUBE or BAJA label nearby is not modelled and appears in the report as «REVISAR».
 
+**Refrigerant pipes.** In air-conditioning drawings (VRF, splits) each line is the pair of copper pipes and its label gives the sizes in inches: «3/8:5/8» (liquid and gas) or «1/2:3/4:7/8» (liquid, suction and discharge). Tuberías models ONE pipe per line with the outside diameter of the largest (the gas pipe); the liquid pipe is not modelled, and the report says so. Label layers with their leader lines (`…_INDEX`, `…_IDX`, `…_LABEL`) are not pipes. Outdoor units (blocks «…_ODU_…», «UNIDAD EXTERIOR», «CONDENSADORA») are also placed by Tuberías.
+
 ## 3.4 Slopes
 
 Draw the slope as text (`2 %`, `i=1,5 %`, `2 ‰`…) with an arrow pointing downhill. Arrows made of lines, triangles, hatches, variable-width polylines, leaders and blocks are recognised. A label applies to the whole run up to the next tee or cross. Without a valid label, or with ties or conflicting votes, the run stays horizontal and the report says what to check and where.

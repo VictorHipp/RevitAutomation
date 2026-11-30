@@ -653,6 +653,7 @@ DuctCaseTests.Run(Check, Path.Combine(samplesDir, "conductos"));
 TrayCaseTests.Run(Check, Path.Combine(samplesDir, "bandejas"));
 LuminaireCaseTests.Run(Check, Path.Combine(samplesDir, "luminarias"));
 PastedBlockTests.Run(Check, samplesDir, Path.Combine(samplesDir, "pegado"));
+RefrigerantCaseTests.Run(Check, Path.Combine(samplesDir, "frigorificas"));
 PipeOutlineTests.Run(Check);
 CeilingTests.Run(Check);
 string? slopePlans = Environment.GetEnvironmentVariable("CADMEP_PRUEBAS") ?? Environment.GetEnvironmentVariable("CADMEP_PLANOS");

@@ -196,6 +196,15 @@ if (args is ["codos", var elbowPath, .. var rest])
                 : $"{net.Segments[e.Segment].Length:0} mm {Label(e.Segment)} hacia {(e.AtStart ? net.Segments[e.Segment].End : net.Segments[e.Segment].Start)}")));
     foreach (var note in result.Notices.Concat(plan.Warnings).Where(n => n.Contains("onduct") || n.Contains("transici") || n.Contains("reducc")).Take(10))
         Console.WriteLine("  Nota: " + note);
+    // Bloques que coloca este botón (válvulas, equipos, rejillas…) y cuántos quedan unidos a su red.
+    foreach (var bp in plan.BlockPlans.OrderBy(p => p.BlockName))
+    {
+        var placed = plan.Blocks.Where(b => BuildPlan.Same(bp, b.Block)).ToList();
+        Console.WriteLine($"  Coloca '{BlockNames.Clean(bp.BlockName)}' (capa '{bp.Layer}', {BlockNames.Label(BlockNames.Role(bp.BlockName, bp.Layer))}): " +
+            $"{bp.Action}, {placed.Count} inserciones, {placed.Count(b => plan.BlockLinks.ContainsKey(b.Block))} unidas a su red, a {bp.ElevationMm:0} mm si no.");
+    }
+    foreach (var note in result.DefaultDecisions.Where(n => n.StartsWith("Tuberías frigoríficas", StringComparison.Ordinal)))
+        Console.WriteLine("  Nota: " + note);
     return 0;
 }
 #endif
@@ -279,7 +288,8 @@ if (args is ["compare", var beforeFile, var afterFile])
         foreach (string layer in a.LayerNames)
         {
             var x = a.Layers[layer];
-            var y = b.Layers[layer];
+            // Capa que ya no se modela (o nueva): la diferencia ya está en «capas del plan».
+            if (!b.Layers.TryGetValue(layer, out var y)) continue;
             Require(x.Configuration == y.Configuration, $"{key}, configuración de '{layer}'");
             Require(y.Joints.Where(j => j.Fitting).All(j => ModelScopes.AllowsFitting(scope, y.Kind, j.Kind)),
                 $"{key}, uniones permitidas de '{layer}'");

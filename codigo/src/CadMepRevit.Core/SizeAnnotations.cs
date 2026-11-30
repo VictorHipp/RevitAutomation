@@ -129,6 +129,8 @@ public static class SizeAnnotations
     public static List<Label>? ParseLabels(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
+        // Tubería frigorífica «3/8:5/8»: la línea del plano es el par (o trío) de tubos; se modela uno con el mayor.
+        if (RefrigerantSizesMm(text) is { } refrigerant) return new() { new Label(true, SizeShape.Redonda, refrigerant.Max(), null, null, "") };
         // Diámetros: en mm y en pulgadas (se pasan al diámetro nominal en mm).
         var found = new List<(int Index, int End, int NumIndex, int NumEnd, double? Mm)>();
         foreach (Match m in InchRx.Matches(text))
@@ -165,6 +167,34 @@ public static class SizeAnnotations
             return new() { new Label(false, SizeShape.AnchoAlto, 0, null, null, "medida fuera de rango") };
         if (pairs.Distinct().Count() > 1) return new() { new Label(false, SizeShape.AnchoAlto, 0, null, null, "tiene varias medidas distintas") };
         return new() { new Label(true, SizeShape.AnchoAlto, pairs[0].W!.Value, pairs[0].H, Prefix(text, r[0].Index), "") };
+    }
+
+    private static readonly Regex InchFractionRx = new(@"^\s*(?:Ø|∅|⌀)?\s*(?:(\d+)\s+)?(\d+)\s*/\s*(\d+)\s*(?:""|''|”|″)?\s*$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Rótulo de tubería FRIGORÍFICA de los programas de climatización (VRF, splits): «3/8:5/8» (líquido : gas) o
+    /// «1/2:3/4:7/8» (líquido : aspiración : descarga), en pulgadas de diámetro exterior del tubo de cobre, sin Ø ni
+    /// comillas. Devuelve los diámetros exteriores en mm (3/8" → 9,53; 5/8" → 15,88) o null si el texto no es eso.
+    /// Cada parte tiene que ser una fracción de 1/2, 1/4, 1/8 o 1/16 (así «1:50» o «1/50» no lo son).
+    /// </summary>
+    public static double[]? RefrigerantSizesMm(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var parts = text.Split(':');
+        if (parts.Length is < 2 or > 3) return null;
+        var mm = new List<double>();
+        foreach (string part in parts)
+        {
+            var m = InchFractionRx.Match(part);
+            if (!m.Success) return null;
+            int whole = m.Groups[1].Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+            int a = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), b = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            if (b is not (2 or 4 or 8 or 16) || a <= 0 || a >= b) return null;
+            double inches = whole + (double)a / b;
+            if (inches > 4.5) return null;
+            mm.Add(Math.Round(inches * 25.4, 2));
+        }
+        return mm.ToArray();
     }
 
     /// <summary>Diámetro nominal (mm) de una medida en pulgadas: «1/2» → 15, «1 1/4» → 32, «2» → 50.</summary>
