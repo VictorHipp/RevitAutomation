@@ -41,3 +41,5 @@ El repositorio no contiene planos, informes ni nombres de proyectos de clientes.
 ## 8.6 Contribuciones
 
 Salvo que se indique lo contrario, toda contribución enviada a este repositorio se acepta con la misma licencia MIT.
+
+Los autores y colaboradores, con lo que aportó cada uno, están en la portada del repositorio ([README](../../README.es.md#autores-y-colaboradores)). Solo aparecen quienes han dado su permiso. Para que una persona salga en la lista «Contributors» de GitHub, el commit debe llevar el correo de su cuenta de GitHub; lo más sencillo es que proponga su cambio con un *pull request* (no necesita permiso de escritura).

@@ -138,7 +138,7 @@ $env:TMP = $testScratch
 
 ## Confidentiality
 
-The user's test drawings and reports come from confidential projects. Do not keep copies of them, write their names, project codes, client names or people's names into code, tests, docs or reports, or save them to memory. Delete local copies, generated signatures and temporary outputs when done. Any example uses generic names.
+The user's test drawings and reports come from confidential projects. Do not keep copies of them, write their names, project codes, client names or the names of people from those projects into code, tests, docs or reports (the consenting authors and contributors listed in the README are the only exception), or save them to memory. Delete local copies, generated signatures and temporary outputs when done. Any example uses generic names.
 
 ## Ceiling rule and fallback fittings (2026-11-25)
 

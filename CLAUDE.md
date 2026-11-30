@@ -6,7 +6,7 @@ The project lives in `codigo/`. Its rules, build commands, tests and architectur
 
 ## Repository notes
 
-- This is a **public** GitHub repository under the MIT licence (© 2026 Victor Hipp Murcia). Never commit client drawings, reports, project or people's names, `Pruebas/` or `FIRMAS_*.json`.
+- This is a **public** GitHub repository under the MIT licence (© 2026 Victor Hipp Murcia). Never commit client drawings, reports, project or client names, names of people from client projects, `Pruebas/` or `FIRMAS_*.json`. The only people named are the authors and contributors in the README section «Autores y colaboradores» / «Authors and contributors», each with their consent; commits that credit them use the email of their GitHub account.
 - `codigo/familias_uniones/*.rfa` are Autodesk library families and are ignored by Git. On a fresh clone, `codigo/preparar_pc.ps1` and `codigo/crear_instalador.ps1` (shared `codigo/buscar_familias.ps1`) look for the missing ones (`-Familias <folder>`, `REVITAUTOMATION_FAMILIAS`, then `C:\ProgramData\Autodesk\RVT <year>\Libraries`), copy what they find into `familias_uniones`, and if any are still missing warn; the installer is built without them (see `codigo/familias_uniones/README.md`). `crear_instalador.ps1`'s check for this PC's data in the package skips generic account names such as «Administrador», which appear in the installer's own texts.
 - `Instalar_RevitAutomation.exe` is generated at the repository root and ignored by Git. Do not publish it while it embeds Autodesk families.
 - User documentation lives in `docs/en/` and `docs/es/`. When behaviour changes, update both languages together; specifications stay in `codigo/docs/ESPEC_*.md` (Spanish).

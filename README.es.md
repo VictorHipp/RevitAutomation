@@ -67,6 +67,15 @@ RevitAutomation/
     └── familias_uniones/        Familias de uniones de reserva (no están en Git: contenido de Autodesk)
 ```
 
+## Autores y colaboradores
+
+| Persona | Aportación |
+|---|---|
+| [@VictorHipp](https://github.com/VictorHipp) | Autor del proyecto: el motor **CAD-REV** y sus cinco botones (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), la pestaña única y el instalador |
+| [@flexystock](https://github.com/flexystock) (Luis) | Mejoras de CAD-REV: codos de más de 90°, te de bajante, diagnóstico de codos en el informe, reducciones de conductos, cambio de medida por rótulo en bandejas y tubos eléctricos, luminarias en bloques |
+
+Vea también [Contribuciones](docs/es/08-propiedad-intelectual.md#86-contribuciones).
+
 ## Licencia
 
 Copyright © 2026 Victor Hipp Murcia. Publicado con la [licencia MIT](LICENSE). Los componentes de terceros conservan sus propias licencias; vea [Propiedad intelectual](docs/es/08-propiedad-intelectual.md).
