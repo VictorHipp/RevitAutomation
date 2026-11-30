@@ -24,6 +24,7 @@ Estado a **25-11-2026** (versión 1.0.0).
 Las actualizaciones del 19-11-2026, 25-11-2026 y 27-11-2026 aún deben comprobarse dentro de Revit 2023–2027:
 
 - Que la pestaña, los desplegables y las herramientas copiadas aparecen y funcionan en todas las versiones.
+- 2026-11-30: que la cinta sale en español con Revit en español y en inglés con Revit en otro idioma (compila en los cinco años; no probado dentro de Revit).
 - Creación real de codos, tes, cruces y reducciones; pendientes intactas tras recortar; aviso de los encuentros de cuatro tubos; cierre de huecos.
 - En 3D: que válvulas y compuertas cortan los tramos; rejillas a la cota del conducto, orientadas y conectadas en el extremo o el lateral.
 - Uniones de bandeja.

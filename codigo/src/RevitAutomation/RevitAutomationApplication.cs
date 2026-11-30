@@ -8,7 +8,8 @@ namespace RevitAutomation.Addin;
 /// <summary>
 /// Crea la pestaña única «RevitAutomation» al arrancar Revit. Cada sección es un panel con su desplegable:
 /// CAD-REV (del plano CAD a Revit), Instalaciones (salas técnicas, patinillo, aislamiento, llaves), Etiquetado,
-/// Documentación (planos y exportaciones) y Región (sectorización).
+/// Documentación (planos y exportaciones) y Región (sectorización). Los nombres y descripciones salen en el idioma de
+/// Revit (español o, con cualquier otro idioma, inglés): ver <see cref="RibbonTexts"/>.
 /// </summary>
 public sealed class RevitAutomationApplication : IExternalApplication
 {
@@ -48,6 +49,10 @@ public sealed class RevitAutomationApplication : IExternalApplication
 
     public Result OnStartup(UIControlledApplication application)
     {
+        // Textos de la cinta en el idioma de Revit: español si Revit está en español; si no, inglés (RibbonTexts.cs).
+        var t = RibbonTexts.Spanish;
+        try { t = RibbonTexts.For(application.ControlledApplication.Language); }
+        catch { /* si no se puede leer el idioma, la cinta queda en español */ }
         try
         {
             try { application.CreateRibbonTab(TabName); }
@@ -56,126 +61,78 @@ public sealed class RevitAutomationApplication : IExternalApplication
 
             // 1 · CAD-REV: del plano CAD (DWG/DXF) a Revit, un botón por instalación.
             var cadPanel = application.CreateRibbonPanel(TabName, CadRevRibbon.Name);
-            var cad = Menu(cadPanel, "RevitAutomation_CadRev", CadRevRibbon.Name,
-                "Del plano CAD (DWG/DXF) a Revit: un botón por instalación (tuberías, conductos, bandejas, luminarias, equipos y PCI). " +
-                "Las redes colgadas siguen el techo; al final, informe de lo modelado, lo no modelado y por qué.");
+            var cad = Menu(cadPanel, "RevitAutomation_CadRev", CadRevRibbon.Name, t.CadRevTip);
             cad.Image = CadRevRibbon.Icon("CAD", System.Windows.Media.Color.FromRgb(0x24, 0x70, 0xB8), 16);
             cad.LargeImage = CadRevRibbon.Icon("CAD", System.Windows.Media.Color.FromRgb(0x24, 0x70, 0xB8), 32);
             var cadRevCommands = new[] { typeof(Commands.CadRev.CadRevPipesCommand), typeof(Commands.CadRev.CadRevDuctsCommand),
                 typeof(Commands.CadRev.CadRevTraysCommand), typeof(Commands.CadRev.CadRevLightingCommand), typeof(Commands.CadRev.CadRevEquipmentCommand) };
-            foreach (var b in CadRevRibbon.Buttons(asm, cadRevCommands, typeof(Commands.CadRev.CadRevAvailability).FullName!)) cad.AddPushButton(b);
+            foreach (var b in CadRevRibbon.Buttons(asm, cadRevCommands, typeof(Commands.CadRev.CadRevAvailability).FullName!, t.CadRevButtons, t.CadRevSteps))
+                cad.AddPushButton(b);
 
             // 2 · Instalaciones: salas técnicas (desplegable propio) y herramientas de fontanería.
-            var installPanel = application.CreateRibbonPanel(TabName, "Instalaciones");
-            var salas = Menu(installPanel, "RevitAutomation_SalasTecnicas", "Salas técnicas",
-                "Modela una sala técnica desde su CAD vinculado en la vista en planta activa: equipos (depósitos, grupos, cuadros, " +
-                "contadores…) con su volumen, y sus tuberías o bandejas. Automático; al final, informe. Ctrl+Z lo deshace.", RibbonIcon.TechRoom);
-            const string salaTip = " Abra la planta con el DWG de la sala vinculado (si hay varios, pinche el de la sala) y pulse: cada contorno cerrado " +
-                "con un rótulo dentro o al lado (o en una capa de la instalación) se convierte en el equipo que dice el rótulo, con su forma " +
-                "(círculo → cilindro, resto → caja) y alto habitual (o el del rótulo «H=…»). Al repetirlo sustituye solo lo que creó este botón. " +
-                "Claves y alturas editables en Documentos\\RevitAutomation\\SalasTecnicas. Informe en …\\SalasTecnicas\\output. Ctrl+Z lo deshace.";
-            Add(salas, "RevitAutomation_SalaContadores", "1 · Contadores de agua", asm, typeof(Commands.SalasTecnicas.SalaContadoresAguaCommand),
-                "Cuarto de contadores de agua: batería de contadores, contadores, armarios y grupo, con sus tuberías (eje a 1,00 m)." + salaTip, RibbonIcon.TechRoomWaterMeters);
-            Add(salas, "RevitAutomation_SalaElectricidad", "2 · Electricidad", asm, typeof(Commands.SalasTecnicas.SalaElectricidadCommand),
-                "Cuarto eléctrico: transformador, celdas, CGBT y cuadros, centralización de contadores, SAI, baterías, grupo electrógeno y racks, con sus bandejas (a 2,70 m)." + salaTip, RibbonIcon.TechRoomElectrical);
-            Add(salas, "RevitAutomation_SalaPci", "3 · PCI", asm, typeof(Commands.SalasTecnicas.SalaPciCommand),
-                "Sala de bombas de PCI: aljibe, grupo de bombeo (principal, jockey, diésel), calderín y cuadro, con sus tuberías (a 2,70 m) bajando a los equipos." + salaTip, RibbonIcon.TechRoomFire);
-            Add(salas, "RevitAutomation_SalaFontaneria", "4 · Fontanería", asm, typeof(Commands.SalasTecnicas.SalaFontaneriaCommand),
-                "Sala de fontanería: depósitos AFS, acumuladores ACS, grupo de presión, vaso de expansión, tratamiento y cuadro, con sus tuberías (a 2,50 m) bajando a los equipos." + salaTip, RibbonIcon.TechRoomPlumbing);
+            var installPanel = application.CreateRibbonPanel(TabName, t.PanelInstallations);
+            var salas = Menu(installPanel, "RevitAutomation_SalasTecnicas", t.TechRooms, t.TechRoomsTip, RibbonIcon.TechRoom);
+            Add(salas, "RevitAutomation_SalaContadores", t.RoomWaterMeters, asm, typeof(Commands.SalasTecnicas.SalaContadoresAguaCommand),
+                t.RoomWaterMetersTip + t.TechRoomSteps, RibbonIcon.TechRoomWaterMeters);
+            Add(salas, "RevitAutomation_SalaElectricidad", t.RoomElectrical, asm, typeof(Commands.SalasTecnicas.SalaElectricidadCommand),
+                t.RoomElectricalTip + t.TechRoomSteps, RibbonIcon.TechRoomElectrical);
+            Add(salas, "RevitAutomation_SalaPci", t.RoomFire, asm, typeof(Commands.SalasTecnicas.SalaPciCommand),
+                t.RoomFireTip + t.TechRoomSteps, RibbonIcon.TechRoomFire);
+            Add(salas, "RevitAutomation_SalaFontaneria", t.RoomPlumbing, asm, typeof(Commands.SalasTecnicas.SalaFontaneriaCommand),
+                t.RoomPlumbingTip + t.TechRoomSteps, RibbonIcon.TechRoomPlumbing);
 
-            var plumbing = Menu(installPanel, "RevitAutomation_Fontaneria", "Fontanería",
-                "Patinillo de fontanería, aislamiento de tuberías según el RITE y llaves de local húmedo.", RibbonIcon.Shaft);
-            Add(plumbing, "RevitAutomation_Patinillo", "Patinillo de fontanería", asm, typeof(Commands.Patinillo.PatinilloCommand),
-                "Modela el patinillo vertical de fontanería: las tuberías de agua fría y ACS suben desde los contadores de planta baja " +
-                "y en cada planta salen bajo el forjado, en peine, las de sus viviendas. Seleccione el patinillo (habitación o contorno de " +
-                "líneas) o dibújelo; todos los valores se editan en el diálogo y se guardan. Muestra la matriz antes de modelar, crea una " +
-                "vista 3D y un alzado, y deja el informe y las desviaciones en Documentos\\RevitAutomation\\Patinillo\\output. Ctrl+Z lo deshace entero.",
-                RibbonIcon.Shaft);
-            Add(plumbing, "RevitAutomation_Aislamiento", "Aislamiento RITE", asm, typeof(Commands.Aislamiento.AislamientoCommand),
-                "Aísla automáticamente las tuberías seleccionadas (o las que elija con el ratón), con sus piezas y accesorios, según el RITE " +
-                "(IT 1.2.4.2.1.2, procedimiento simplificado): identifica por el sistema de Revit el ACS, el agua fría, la calefacción, el " +
-                "agua fría de clima y las líneas frigoríficas, calcula el espesor según diámetro, temperatura y conductividad del aislante y lo " +
-                "redondea al espesor comercial. Solo pregunta si van por el interior o el exterior del edificio; nunca reduce un aislamiento " +
-                "existente y deja informe y desviaciones en Documentos\\RevitAutomation\\Aislamiento\\output. Ctrl+Z lo deshace entero.",
+            var plumbing = Menu(installPanel, "RevitAutomation_Fontaneria", t.Plumbing, t.PlumbingTip, RibbonIcon.Shaft);
+            Add(plumbing, "RevitAutomation_Patinillo", t.Shaft, asm, typeof(Commands.Patinillo.PatinilloCommand), t.ShaftTip, RibbonIcon.Shaft);
+            Add(plumbing, "RevitAutomation_Aislamiento", t.Insulation, asm, typeof(Commands.Aislamiento.AislamientoCommand), t.InsulationTip,
                 RibbonIcon.Insulation);
-            Add(plumbing, "RevitAutomation_LlavesLocalHumedo", "Llaves de local húmedo", asm, typeof(Commands.LlavesLocalHumedo.LlavesLocalHumedoCommand),
-                "Coloca las llaves en las marcas del CAD vinculado: elija bloque y capa, familia del modelo, unidades, altura y giro. " +
-                "Comprueba la posición del vínculo, omite posiciones ocupadas y genera un informe. Solo colocación, sin conexión hidráulica. Ctrl+Z deshace el lote.",
-                RibbonIcon.Pipe);
+            Add(plumbing, "RevitAutomation_LlavesLocalHumedo", t.WetRoomValves, asm, typeof(Commands.LlavesLocalHumedo.LlavesLocalHumedoCommand),
+                t.WetRoomValvesTip, RibbonIcon.Pipe);
 
             // 3 · Etiquetado de instalaciones con las etiquetas del propio modelo, sin solapes.
-            var tagPanel = application.CreateRibbonPanel(TabName, "Etiquetado");
-            var tags = Menu(tagPanel, "RevitAutomation_Tagging", "Etiquetado",
-                "Etiquetado automático de instalaciones con las etiquetas cargadas en el modelo, sin solapes y con informe de resultados.", RibbonIcon.Tag);
-            const string runTip = ": solo tramos rectos de más de 15 cm, con una etiqueta del propio modelo, con su cabeza 20 cm por encima del eje; " +
-                "si ahí taparía otra etiqueta o cualquier tubería, conducto o bandeja, se sube lo justo (hasta 100 cm, con directriz) o se pone debajo del eje. " +
-                "Si no cabe en ningún sitio, se informa. Al terminar muestra el listado de etiquetados y de desviaciones.";
-            Add(tags, "RevitAutomation_TagSelectedPipes", "1 · Tuberías seleccionadas", asm, typeof(Commands.PipeTagging.PipeTagSelectedCommand),
-                "Etiqueta las tuberías seleccionadas en la vista activa (no codos, tes ni accesorios)" + runTip, RibbonIcon.Pipe);
-            Add(tags, "RevitAutomation_TagSelectedDucts", "2 · Conductos seleccionados", asm, typeof(Commands.PipeTagging.DuctTagSelectedCommand),
-                "Etiqueta los conductos seleccionados en la vista activa (no codos, tes, transiciones ni accesorios)" + runTip, RibbonIcon.Duct);
-            Add(tags, "RevitAutomation_TagSelectedCableTrays", "3 · Bandejas seleccionadas", asm, typeof(Commands.PipeTagging.CableTrayTagSelectedCommand),
-                "Etiqueta las bandejas de cables seleccionadas en la vista activa (no curvas, tes, cruces ni reducciones)" + runTip, RibbonIcon.CableTray);
-            Add(tags, "RevitAutomation_TagSelectedFamilies", "4 · Familias seleccionadas (luminarias, extintores…)", asm, typeof(Commands.PipeTagging.FamilyTagSelectedCommand),
-                "Etiqueta las familias seleccionadas en la vista activa (luminarias, extintores, equipos, mecanismos…) con las etiquetas del propio modelo, " +
-                "eligiendo una por categoría. Cada etiqueta va junto a su símbolo sin taparlo ni pisar otra; si no cabe, se aparta con directriz o se informa.",
-                RibbonIcon.Extinguisher);
-            Add(tags, "RevitAutomation_TagSelectedLuminaires", "5 · Luminarias seleccionadas", asm, typeof(Commands.PipeTagging.LuminaireTagSelectedCommand),
-                "Etiqueta solo las luminarias seleccionadas en la vista activa, una etiqueta por luminaria (las que ya tienen etiqueta se saltan), sin tapar " +
-                "ninguna luminaria, etiqueta o texto; si no cabe, se aparta con directriz o se informa. Lo que no es luminaria se descarta solo.",
-                RibbonIcon.Luminaire);
+            var tagPanel = application.CreateRibbonPanel(TabName, t.PanelTagging);
+            var tags = Menu(tagPanel, "RevitAutomation_Tagging", t.Tagging, t.TaggingTip, RibbonIcon.Tag);
+            Add(tags, "RevitAutomation_TagSelectedPipes", t.TagPipes, asm, typeof(Commands.PipeTagging.PipeTagSelectedCommand),
+                t.TagPipesTip, RibbonIcon.Pipe);
+            Add(tags, "RevitAutomation_TagSelectedDucts", t.TagDucts, asm, typeof(Commands.PipeTagging.DuctTagSelectedCommand),
+                t.TagDuctsTip, RibbonIcon.Duct);
+            Add(tags, "RevitAutomation_TagSelectedCableTrays", t.TagTrays, asm, typeof(Commands.PipeTagging.CableTrayTagSelectedCommand),
+                t.TagTraysTip, RibbonIcon.CableTray);
+            Add(tags, "RevitAutomation_TagSelectedFamilies", t.TagFamilies, asm, typeof(Commands.PipeTagging.FamilyTagSelectedCommand),
+                t.TagFamiliesTip, RibbonIcon.Extinguisher);
+            Add(tags, "RevitAutomation_TagSelectedLuminaires", t.TagLuminaires, asm, typeof(Commands.PipeTagging.LuminaireTagSelectedCommand),
+                t.TagLuminairesTip, RibbonIcon.Luminaire);
 
             // 4 · Documentación: planos (láminas) y exportaciones a PDF y CAD.
-            var docPanel = application.CreateRibbonPanel(TabName, "Documentación");
-            var planos = Menu(docPanel, "RevitAutomation_Planos", "Planos",
-                "Genera los planos técnicos del modelo: vistas en planta por nivel y disciplina, colores por sistema, etiquetas, cuadros, " +
-                "leyendas y láminas con cajetín. Muestra un resumen antes de crear nada y no modifica los elementos del modelo.", RibbonIcon.Sheets);
-            const string planosTip = " Muestra antes un resumen (vistas, láminas, niveles, etiquetas disponibles y datos que faltan). Crea vistas y láminas " +
-                "nativas de Revit; al repetirlo sustituye solo lo que generó antes. Al terminar guarda en el Escritorio un PDF combinado con las láminas. " +
-                "No modifica los elementos del modelo.";
+            var docPanel = application.CreateRibbonPanel(TabName, t.PanelDocumentation);
+            var planos = Menu(docPanel, "RevitAutomation_Planos", t.Sheets, t.SheetsTip, RibbonIcon.Sheets);
             var planosActions = new (string Id, string Label, Type Command, RibbonIcon Icon, string Tip)[]
             {
-                ("RevitAutomation_PlanosPlumbing", "Fontanería (agua y saneamiento)", typeof(Commands.Planos.PlanosPlumbingCommand), RibbonIcon.Pipe,
-                    "Planos de fontanería por nivel: agua fría y ACS, saneamiento y evacuación, con aparatos sanitarios y equipos."),
-                ("RevitAutomation_PlanosHvac", "Climatización", typeof(Commands.Planos.PlanosHvacCommand), RibbonIcon.Duct,
-                    "Planos de climatización por nivel: conductos de impulsión, retorno y extracción, difusores, tuberías de clima y equipos."),
-                ("RevitAutomation_PlanosElectrical", "Electricidad", typeof(Commands.Planos.PlanosElectricalCommand), RibbonIcon.CableTray,
-                    "Planos eléctricos por nivel: bandejas, tubos, cuadros, tomas y dispositivos, con cuadros de equipos y circuitos."),
-                ("RevitAutomation_PlanosLighting", "Iluminación", typeof(Commands.Planos.PlanosLightingCommand), RibbonIcon.Luminaire,
-                    "Planos de iluminación por nivel: luminarias y mandos, con cuadro de tipos de luminaria."),
-                ("RevitAutomation_PlanosGeneric", "Familias genéricas y PCI", typeof(Commands.Planos.PlanosGenericCommand), RibbonIcon.GenericModel,
-                    "Planos de modelos genéricos y de protección contra incendios (rociadores, extintores, BIE, alarma y sus tuberías)."),
-                ("RevitAutomation_PlanosAll", "Conjunto completo", typeof(Commands.Planos.PlanosAllCommand), RibbonIcon.Sheets,
-                    "Primero elija qué generar (todas las disciplinas o una) y cómo se ven las vistas (estilo visual, detalle, 3D)."),
+                ("RevitAutomation_PlanosPlumbing", t.SheetsPlumbing, typeof(Commands.Planos.PlanosPlumbingCommand), RibbonIcon.Pipe, t.SheetsPlumbingTip),
+                ("RevitAutomation_PlanosHvac", t.SheetsHvac, typeof(Commands.Planos.PlanosHvacCommand), RibbonIcon.Duct, t.SheetsHvacTip),
+                ("RevitAutomation_PlanosElectrical", t.SheetsElectrical, typeof(Commands.Planos.PlanosElectricalCommand), RibbonIcon.CableTray, t.SheetsElectricalTip),
+                ("RevitAutomation_PlanosLighting", t.SheetsLighting, typeof(Commands.Planos.PlanosLightingCommand), RibbonIcon.Luminaire, t.SheetsLightingTip),
+                ("RevitAutomation_PlanosGeneric", t.SheetsGeneric, typeof(Commands.Planos.PlanosGenericCommand), RibbonIcon.GenericModel, t.SheetsGenericTip),
+                ("RevitAutomation_PlanosAll", t.SheetsAll, typeof(Commands.Planos.PlanosAllCommand), RibbonIcon.Sheets, t.SheetsAllTip),
             };
             for (int i = 0; i < planosActions.Length; i++)
             {
                 if (i == planosActions.Length - 1) planos.AddSeparator();
                 var a = planosActions[i];
-                Add(planos, a.Id, a.Label, asm, a.Command, a.Tip + planosTip, a.Icon);
+                Add(planos, a.Id, a.Label, asm, a.Command, a.Tip + t.SheetsSteps, a.Icon);
             }
-            var export = Menu(docPanel, "RevitAutomation_Exportar", "Exportar",
-                "Exporta láminas y vistas a PDF combinado o a CAD (DWG, DXF o DGN).", RibbonIcon.Pdf);
-            Add(export, "RevitAutomation_ExportPdf", "Exportar PDF", asm, typeof(PdfExportCommand),
-                "Exporta conjuntos o vistas seleccionadas a un PDF combinado.", RibbonIcon.Pdf);
-            Add(export, "RevitAutomation_ExportCad", "Exportar CAD", asm, typeof(CadExportCommand),
-                "Exporta planos y vistas a DWG, DXF o DGN con selección de formato y configuración.", RibbonIcon.Cad);
+            var export = Menu(docPanel, "RevitAutomation_Exportar", t.Export, t.ExportTip, RibbonIcon.Pdf);
+            Add(export, "RevitAutomation_ExportPdf", t.ExportPdf, asm, typeof(PdfExportCommand), t.ExportPdfTip, RibbonIcon.Pdf);
+            Add(export, "RevitAutomation_ExportCad", t.ExportCad, asm, typeof(CadExportCommand), t.ExportCadTip, RibbonIcon.Cad);
 
             // 5 · Región: sectorización calcada del CAD vinculado.
-            var regionPanel = application.CreateRibbonPanel(TabName, "Región");
-            var region = Menu(regionPanel, "RevitAutomation_RegionMenu", "Región",
-                "Regiones rellenadas calcadas de las zonas de colores del CAD vinculado (sectorización).", RibbonIcon.Region);
-            Add(region, "RevitAutomation_Region", "Región de sectorización", asm, typeof(Commands.Regiones.RegionCommand),
-                "Calca en la vista en planta activa las zonas del CAD vinculado: cada polilínea cerrada se convierte en una región rellenada " +
-                "con el color de su capa, y cada capa en un tipo «REG - <capa>». Automático: usa el CAD seleccionado o el único de la vista; si hay varios, " +
-                "pide que lo pinche. Al terminar muestra un informe por capa. Al repetirlo sustituye solo las regiones que creó. Ctrl+Z lo deshace.",
-                RibbonIcon.Region);
+            var regionPanel = application.CreateRibbonPanel(TabName, t.PanelRegion);
+            var region = Menu(regionPanel, "RevitAutomation_RegionMenu", t.Region, t.RegionMenuTip, RibbonIcon.Region);
+            Add(region, "RevitAutomation_Region", t.RegionButton, asm, typeof(Commands.Regiones.RegionCommand), t.RegionButtonTip, RibbonIcon.Region);
             return Result.Succeeded;
         }
         catch (Exception ex)
         {
-            Autodesk.Revit.UI.TaskDialog.Show(TabName, $"No se pudo crear la pestaña «{TabName}» en la cinta.\n\n" +
-                "Cómo corregirlo: cierre Revit, vuelva a ejecutar Instalar_RevitAutomation.exe y abra Revit de nuevo.\n\nDetalle: " + ex.Message);
+            Autodesk.Revit.UI.TaskDialog.Show(TabName, t.StartupError(TabName, ex.Message));
             return Result.Failed;
         }
     }

@@ -15,7 +15,7 @@ flowchart LR
 
 | Proyecto | Resultado | Plataformas | Función |
 |---|---|---|---|
-| `src/RevitAutomation` | `RevitAutomation.dll` | net48, net8.0-windows, net10.0-windows | `IExternalApplication` que crea la pestaña (`RevitAutomationApplication.cs`), los iconos y las herramientas de `Commands/`. Los botones de CAD-REV son subclases mínimas en `Commands/CadRevCommands.cs`, así que **todos los botones están en este DLL** (lo exige el contexto de carga aislado de Revit 2026/2027). |
+| `src/RevitAutomation` | `RevitAutomation.dll` | net48, net8.0-windows, net10.0-windows | `IExternalApplication` que crea la pestaña (`RevitAutomationApplication.cs`) con sus textos en español o inglés según el idioma de Revit (`RibbonTexts.cs`), los iconos y las herramientas de `Commands/`. Los botones de CAD-REV son subclases mínimas en `Commands/CadRevCommands.cs`, así que **todos los botones están en este DLL** (lo exige el contexto de carga aislado de Revit 2026/2027). |
 | `src/CadMepRevit` | `CadMepRevit.dll` | las mismas | Motor CAD-REV con Revit: planificación, colocación, construcción del modelo, ventanas e informes. |
 | `src/CadMepRevit.Core` | `CadMepRevit.Core.dll` | net8.0, net48 | Todo lo que funciona **sin Revit**: lectura CAD, capas, bloques, topología, medidas, pendientes y perfil del techo. Se prueba entero desde la consola. |
 | `instalador` | `Instalar_RevitAutomation.exe` | net48 WinForms | Instalador y desinstalador por usuario, con el complemento comprimido dentro. |
@@ -75,7 +75,7 @@ flowchart LR
 
 | Archivo | Responsabilidad |
 |---|---|
-| `App.cs` (`CadRevRibbon`) | Los cinco botones de CAD-REV y sus iconos generados (no crea pestaña) |
+| `App.cs` (`CadRevRibbon`) | Los cinco botones de CAD-REV y sus iconos generados (no crea pestaña); los textos los da `RibbonTexts.cs` |
 | `Commands/ModelFromCadCommand.cs` | Flujo por alcance: prepara el proyecto, encaja el CAD, agrupa los cambios, informa. `BuildWithoutUi` lo usan las Salas técnicas |
 | `Commands/ImportCadCommand.cs` | Asistente de tres pasos, fuera de la cinta (se conserva) |
 | `Commands/HelpCommand.cs` | Ayuda y disponibilidad de los comandos |

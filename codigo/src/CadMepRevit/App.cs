@@ -18,43 +18,34 @@ public static class CadRevRibbon
     /// <summary>
     /// Los cinco botones, uno por instalación. <paramref name="assemblyPath"/> es el DLL que contiene los comandos
     /// (<paramref name="commands"/>: tuberías, conductos, bandejas, luminarias y equipos) y la clase de disponibilidad.
+    /// <paramref name="texts"/> da, en el mismo orden, el nombre y las descripciones corta y larga en el idioma de Revit;
+    /// <paramref name="steps"/> (pasos comunes) se añade a cada descripción larga. Los textos están en
+    /// src\RevitAutomation\RibbonTexts.cs.
     /// </summary>
-    public static IReadOnlyList<PushButtonData> Buttons(string assemblyPath, IReadOnlyList<Type> commands, string availabilityClass)
+    public static IReadOnlyList<PushButtonData> Buttons(string assemblyPath, IReadOnlyList<Type> commands, string availabilityClass,
+        IReadOnlyList<(string Text, string Tip, string What)> texts, string steps)
     {
         if (commands.Count != 5) throw new ArgumentException("Hacen falta los cinco comandos de CAD-REV.", nameof(commands));
+        if (texts.Count != 5) throw new ArgumentException("Hacen falta los textos de los cinco botones de CAD-REV.", nameof(texts));
         // Un botón por instalación, sin campos ni medidas: cada uno lee el plano y modela solo lo suyo. El antiguo
         // «Modelar desde CAD» (ModelFromCadCommand, todo a la vez) y los comandos anteriores (ImportCadCommand,
         // HelpCommand) siguen en el código pero no se muestran en la cinta.
-        const string steps = "1) Elija el plano. 2) Si el proyecto tiene varios niveles, diga en qué planta se modela (es la única pregunta). " +
-                             "3) Al final verá un informe: qué se ha modelado, qué no y por qué (y qué botón lo modela), avisos y valores supuestos. " +
-                             "Lo que otro botón ya colocó en el mismo sitio no se repite. Ctrl+Z lo deshace todo.";
-        PushButtonData Button(string id, string text, Type command, string icon, Color color, string tip, string what) =>
-            new(id, text, assemblyPath, command.FullName)
+        PushButtonData Button(int i, string id, string icon, Color color) =>
+            new(id, texts[i].Text, assemblyPath, commands[i].FullName)
             {
-                ToolTip = tip,
-                LongDescription = what + " " + steps,
+                ToolTip = texts[i].Tip,
+                LongDescription = texts[i].What + " " + steps,
                 AvailabilityClassName = availabilityClass,
                 LargeImage = Icon(icon, color, 32),
                 Image = Icon(icon, color, 16)
             };
         return new[]
         {
-            Button("CadMep_ModelPipes", "Tuberías", commands[0], "TUB", Color.FromRgb(0x1F, 0x6F, 0xC5),
-                "Modela tuberías y bajantes con codos, tes y reducciones. Coloca aparatos, válvulas y equipos de agua.",
-                "Aplica diámetros, pendientes y cotas del plano; las tuberías colgadas sin cota siguen el techo (100 mm bajo el forjado). " +
-                "Los encuentros de cuatro tubos quedan para el técnico."),
-            Button("CadMep_ModelDucts", "Conductos", commands[1], "CON", Color.FromRgb(0x6A, 0x3D, 0xB8),
-                "Modela conductos con codos, tes, cruces y reducciones, y coloca rejillas, difusores, compuertas y ventiladores.",
-                "Siguen el techo (100 mm bajo el forjado, subiendo o bajando con codos). Sitúa los accesorios a la altura de su red e informa de cada unión."),
-            Button("CadMep_ModelTrays", "Bandejas", commands[2], "BAN", Color.FromRgb(0xD3, 0x6B, 0x00),
-                "Modela bandejas de cables y tubos eléctricos con sus codos, tes, cruces y reducciones.",
-                "Siguen el techo (100 mm bajo el forjado). Para las bandejas y tubos a doble línea se mide el ancho del dibujo. Las uniones salen del tipo del proyecto o de la biblioteca de Revit; el informe dice las que falten."),
-            Button("CadMep_ModelLighting", "Luminarias", commands[3], "LUM", Color.FromRgb(0xC9, 0xA2, 0x00),
-                "Coloca las luminarias (downlights, puntos de luz, tiras LED, emergencias…) y los interruptores y detectores de presencia del plano.",
-                "Usa la familia del bloque si está en el proyecto o en la biblioteca; si no, una luminaria genérica de Revit. Las de techo, a la cota del falso techo o del forjado."),
-            Button("CadMep_ModelEquipment", "Equipos y PCI", commands[4], "PCI", Color.FromRgb(0xC0, 0x39, 0x2B),
-                "Coloca extintores, BIE, detectores, pulsadores, sirenas, señales, cuadros eléctricos, tomas y otros dispositivos del plano.",
-                "Usa la familia del bloque si está en el proyecto o en la biblioteca; si no, una genérica de Revit de su clase. Alturas supuestas habituales."),
+            Button(0, "CadMep_ModelPipes", "TUB", Color.FromRgb(0x1F, 0x6F, 0xC5)),
+            Button(1, "CadMep_ModelDucts", "CON", Color.FromRgb(0x6A, 0x3D, 0xB8)),
+            Button(2, "CadMep_ModelTrays", "BAN", Color.FromRgb(0xD3, 0x6B, 0x00)),
+            Button(3, "CadMep_ModelLighting", "LUM", Color.FromRgb(0xC9, 0xA2, 0x00)),
+            Button(4, "CadMep_ModelEquipment", "PCI", Color.FromRgb(0xC0, 0x39, 0x2B)),
         };
     }
 

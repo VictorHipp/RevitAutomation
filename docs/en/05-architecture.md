@@ -15,7 +15,7 @@ flowchart LR
 
 | Project | Output | Targets | Role |
 |---|---|---|---|
-| `src/RevitAutomation` | `RevitAutomation.dll` | net48, net8.0-windows, net10.0-windows | `IExternalApplication` that builds the tab (`RevitAutomationApplication.cs`), ribbon icons, and the tools in `Commands/`. The CAD-REV buttons are thin subclasses in `Commands/CadRevCommands.cs`, so **every button lives in this DLL** (required by the isolated load context of Revit 2026/2027). |
+| `src/RevitAutomation` | `RevitAutomation.dll` | net48, net8.0-windows, net10.0-windows | `IExternalApplication` that builds the tab (`RevitAutomationApplication.cs`) with its texts in Spanish or English depending on Revit's language (`RibbonTexts.cs`), ribbon icons, and the tools in `Commands/`. The CAD-REV buttons are thin subclasses in `Commands/CadRevCommands.cs`, so **every button lives in this DLL** (required by the isolated load context of Revit 2026/2027). |
 | `src/CadMepRevit` | `CadMepRevit.dll` | same | CAD-REV engine with Revit: planning, placement, model building, dialogs, reports. |
 | `src/CadMepRevit.Core` | `CadMepRevit.Core.dll` | net8.0, net48 | Everything that can run **without Revit**: CAD reading, layers, blocks, topology, sizes, slopes, ceiling profile. Fully testable from the console. |
 | `instalador` | `Instalar_RevitAutomation.exe` | net48 WinForms | Per-user installer/uninstaller with the add-in zipped inside. |
@@ -75,7 +75,7 @@ flowchart LR
 
 | File | Responsibility |
 |---|---|
-| `App.cs` (`CadRevRibbon`) | The five CAD-REV buttons and their generated icons (does not create a tab) |
+| `App.cs` (`CadRevRibbon`) | The five CAD-REV buttons and their generated icons (does not create a tab); texts come from `RibbonTexts.cs` |
 | `Commands/ModelFromCadCommand.cs` | Scoped workflow: prepare project, register CAD, group edits, report. `BuildWithoutUi` is used by Salas técnicas |
 | `Commands/ImportCadCommand.cs` | Off-ribbon three-step wizard (kept) |
 | `Commands/HelpCommand.cs` | Help and command availability |

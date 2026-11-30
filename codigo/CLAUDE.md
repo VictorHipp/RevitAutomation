@@ -3,7 +3,7 @@
 ## What this is
 
 RevitAutomation is a C# add-in for Revit 2023, 2024, 2025, 2026 and 2027 with a **single ribbon tab, «RevitAutomation»**. Each section is a panel with a pulldown: **CAD-REV** (the CAD→Revit engine, formerly «CAD MEP»: Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), **Instalaciones** (Salas técnicas; Fontanería: Patinillo, Aislamiento RITE, Llaves de local húmedo), **Etiquetado**, **Documentación** (Planos; Exportar PDF/CAD) and **Región** (sectorización).
-- `src/RevitAutomation` (`RevitAutomation.dll`) builds the tab (`RevitAutomationApplication.cs`) and holds the tools copied from the user's earlier RevitAutomation project (namespaces `RevitAutomation.Addin.Commands.*`, settings under `Documents\RevitAutomation\<tool>`). The CAD-REV buttons are thin subclasses in `Commands/CadRevCommands.cs`, so every button lives in `RevitAutomation.dll` (needed for the isolated load context in 2026/2027).
+- `src/RevitAutomation` (`RevitAutomation.dll`) builds the tab (`RevitAutomationApplication.cs`; panel and button names and tooltips come from `RibbonTexts.cs`, in Spanish when Revit runs in Spanish and in English otherwise; dialogs and reports stay in Spanish) and holds the tools copied from the user's earlier RevitAutomation project (namespaces `RevitAutomation.Addin.Commands.*`, settings under `Documents\RevitAutomation\<tool>`). The CAD-REV buttons are thin subclasses in `Commands/CadRevCommands.cs`, so every button lives in `RevitAutomation.dll` (needed for the isolated load context in 2026/2027).
 - `src/CadMepRevit` (`CadMepRevit.dll`) is the CAD-REV engine. `CadRevRibbon` (App.cs) supplies its five buttons. `ModelFromCadCommand.BuildWithoutUi` is used by Salas técnicas and runs with `BuildPlan.FollowCeiling = false`.
 - The user's earlier RevitAutomation project (another folder) is the source of the copied tools. It must not be modified, and its old tools must not be brought in. See `docs/ESPEC_REVITAUTOMATION_PESTANA_UNICA_2026-11-25.md`.
 
@@ -130,7 +130,7 @@ $env:TMP = $testScratch
 - Use Revit API types, methods, and parameters that compile against both supported API versions. If an API call does not compile against the referenced version, treat it as unavailable.
 - Take dimensions from the drawing or another identifiable source. Mark fallback values `SUPUESTO` in the report so the technician can review them.
 - Keep all model edits for one ribbon invocation inside one assimilated `TransactionGroup` so one Ctrl+Z undoes the operation.
-- Write ribbon labels, dialogs, reports, user guidance, and source comments in Spanish. Error messages must explain what failed and how to correct it.
+- Write dialogs, reports, user guidance, and source comments in Spanish. Ribbon labels and tooltips go in `RibbonTexts.cs` in Spanish and English (shown in English when Revit is not in Spanish). Error messages must explain what failed and how to correct it.
 - Report build results, offline tests or simulated plan results, and verification inside Revit as distinct evidence.
 - Before editing code, make and verify a complete `robocopy` backup. The project contains paths longer than 260 characters.
 - Work on a local copy. Write to the network project folder only to deliver finished work, when the user asks. Keep specifications in `docs/ESPEC_*.md`. Verification reports must not name client drawings.

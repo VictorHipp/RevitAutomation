@@ -12,6 +12,8 @@ The short end-user guide that ships with the add-in is [`codigo/docs/Guia_CadMep
 
 ## 3.2 Running a CAD-REV button
 
+The ribbon follows Revit's language: Spanish when Revit runs in Spanish, English in any other language. This guide uses the Spanish names; in English the panels are CAD-REV, MEP, Tagging, Documentation and Region, and the CAD-REV buttons are Pipes (Tuberías), Ducts (Conductos), Cable Trays (Bandejas), Lighting Fixtures (Luminarias) and Devices & Fire Protection (Equipos y PCI). Only panel and button names and their tooltips change; dialogs, messages and reports stay in Spanish.
+
 1. Click the button for the building service (RevitAutomation › CAD-REV › …).
 2. Choose the `.dwg` or `.dxf` file. If you already linked it with Insert › Link CAD, the dialog opens on it: on the linked CAD **selected** in the view or, if only one is linked, on that one; with several, in their folder. Always choose **the same file** you linked: everything is placed over the link even if it was moved or rotated (`Posición` line in the report).
 3. Only for Tuberías, Conductos and Bandejas: optionally choose the **DWF of the same drawing** (Cancel if you have none). Its texts are merged with the DWG's to read written sizes. Only model-space DWF 6 (not DWFx).

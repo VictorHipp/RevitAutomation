@@ -24,6 +24,7 @@ Status as of **25-11-2026** (version 1.0.0).
 The 19-11-2026, 25-11-2026 and 27-11-2026 updates still need to be checked inside Revit 2023–2027:
 
 - The tab, pulldowns and copied tools appear and work in every version.
+- 2026-11-30: the ribbon shows Spanish names with Revit in Spanish and English names with Revit in any other language (builds for all five years; not tested inside Revit).
 - Actual creation of elbows, tees, crosses and reducers; pipe slopes unchanged after trimming; four-way pipe junctions reported; gap closure.
 - In 3D: valves and dampers cut the runs; grilles at duct elevation, oriented and connected at the end or side.
 - Cable-tray fittings.

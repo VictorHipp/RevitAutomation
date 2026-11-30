@@ -12,6 +12,8 @@ La guía rápida que se instala con el complemento es [`codigo/docs/Guia_CadMepR
 
 ## 3.2 Usar un botón de CAD-REV
 
+La cinta sale en el idioma de Revit: en español si Revit está en español y en inglés con cualquier otro idioma (por ejemplo, «Pipes», «Ducts», «Cable Trays», «Lighting Fixtures» y «Devices & Fire Protection» en CAD-REV). Solo cambian los nombres de paneles y botones y sus descripciones; las ventanas, los mensajes y los informes siguen en español.
+
 1. Pulse el botón de la instalación (RevitAutomation › CAD-REV › …).
 2. Elija el archivo `.dwg` o `.dxf`. Si ya lo vinculó con Insertar › Vincular CAD, el cuadro se abre en él: en el CAD vinculado que tenga **seleccionado** en la vista o, si solo hay uno vinculado, en ese; con varios, en su carpeta. Elija siempre **el mismo archivo** que vinculó: todo se coloca encima del vínculo aunque esté movido o girado (línea `Posición` del informe).
 3. Solo en Tuberías, Conductos y Bandejas: puede elegir también el **DWF del mismo plano** (Cancelar si no lo tiene). Sus textos se suman a los del DWG para leer las medidas escritas. Solo DWF 6 del espacio modelo (no DWFx).
