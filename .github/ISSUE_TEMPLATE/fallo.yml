@@ -1,0 +1,81 @@
+name: "Fallo · Bug report"
+description: "Algo no funciona como debería · Something does not work as expected"
+title: "[Fallo] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### ⚠ Confidencialidad · Confidentiality
+        **No adjuntes planos reales, informes completos ni capturas con datos del proyecto, ni escribas nombres de proyectos, clientes o personas.** Si hace falta un plano, prepara uno sintético con capas y nombres genéricos.
+        **Do not attach real drawings, full reports or screenshots with project data, and do not write project, client or people names.** If a drawing is needed, prepare a synthetic one with generic layers and names.
+  - type: dropdown
+    id: revit
+    attributes:
+      label: "Versión de Revit · Revit version"
+      multiple: true
+      options: ["2023", "2024", "2025", "2026", "2027"]
+    validations:
+      required: true
+  - type: dropdown
+    id: herramienta
+    attributes:
+      label: "Herramienta · Tool"
+      options:
+        - "CAD-REV › Tuberías"
+        - "CAD-REV › Conductos"
+        - "CAD-REV › Bandejas"
+        - "CAD-REV › Luminarias"
+        - "CAD-REV › Equipos y PCI"
+        - "Instalaciones › Salas técnicas"
+        - "Instalaciones › Fontanería"
+        - "Etiquetado"
+        - "Documentación › Planos"
+        - "Documentación › Exportar PDF/CAD"
+        - "Región"
+        - "Instalador / PREPARAR_PC / CREAR_INSTALADOR"
+        - "Otra · Other"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Versión del complemento o commit · Add-in version or commit"
+      placeholder: "p. ej. 212dee4, o fecha del instalador"
+  - type: textarea
+    id: que-pasa
+    attributes:
+      label: "Qué ha pasado · What happened"
+      description: "Incluye el mensaje de error exacto, si lo hay · Include the exact error message, if any"
+    validations:
+      required: true
+  - type: textarea
+    id: que-esperabas
+    attributes:
+      label: "Qué esperabas · What you expected"
+    validations:
+      required: true
+  - type: textarea
+    id: pasos
+    attributes:
+      label: "Cómo reproducirlo · Steps to reproduce"
+      description: "Describe el dibujo con palabras (p. ej. «tubería a doble línea con un codo de 120°») o adjunta un DXF sintético · Describe the drawing in words or attach a synthetic DXF"
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: informe
+    attributes:
+      label: "Líneas del informe · Report lines"
+      description: "Solo las líneas útiles de %LOCALAPPDATA%\\CadMepRevit\\ultimo_informe.txt, sin nombres del proyecto · Only the useful lines, without project names"
+      render: text
+  - type: checkboxes
+    id: confidencial
+    attributes:
+      label: "Confidencialidad · Confidentiality"
+      options:
+        - label: "He comprobado que no hay planos, nombres ni datos de clientes en esta issue · I checked there are no drawings, names or client data in this issue"
+          required: true

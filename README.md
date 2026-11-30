@@ -79,6 +79,10 @@ RevitAutomation/
 
 See also [Contributions](docs/en/08-intellectual-property.md#86-contributions).
 
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or a pull request, and follow the [code of conduct](CODE_OF_CONDUCT.md). **Never attach real drawings or client data.** Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
 ## Licence
 
 Copyright © 2026 Victor Hipp Murcia. Released under the [MIT licence](LICENSE). Third-party components keep their own licences; see [Intellectual property](docs/en/08-intellectual-property.md).

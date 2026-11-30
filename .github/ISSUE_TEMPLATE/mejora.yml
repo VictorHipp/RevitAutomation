@@ -1,0 +1,49 @@
+name: "Mejora · Feature request"
+description: "Propón una herramienta nueva o una mejora · Suggest a new tool or an improvement"
+title: "[Mejora] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **No adjuntes planos reales ni escribas nombres de proyectos, clientes o personas.** · **Do not attach real drawings or write project, client or people names.**
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Área · Area"
+      options:
+        - "CAD-REV (CAD → Revit)"
+        - "Instalaciones"
+        - "Etiquetado"
+        - "Documentación"
+        - "Región"
+        - "Instalador · Installer"
+        - "Documentación del proyecto · Project docs"
+        - "Otra · Other"
+    validations:
+      required: true
+  - type: textarea
+    id: problema
+    attributes:
+      label: "Qué problema resuelve · What problem it solves"
+      description: "Qué haces hoy a mano y por qué cuesta · What you do by hand today and why it is hard"
+    validations:
+      required: true
+  - type: textarea
+    id: propuesta
+    attributes:
+      label: "Propuesta · Proposal"
+      description: "Cómo debería funcionar y qué debería decir el informe · How it should work and what the report should say"
+    validations:
+      required: true
+  - type: textarea
+    id: alternativas
+    attributes:
+      label: "Alternativas · Alternatives"
+  - type: checkboxes
+    id: confidencial
+    attributes:
+      label: "Confidencialidad · Confidentiality"
+      options:
+        - label: "No hay planos, nombres ni datos de clientes en esta issue · There are no drawings, names or client data in this issue"
+          required: true

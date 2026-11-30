@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Problema de seguridad · Security problem"
+    url: https://github.com/VictorHipp/RevitAutomation/security/advisories/new
+    about: "Avisa en privado, no en una issue pública · Report privately, not in a public issue"
+  - name: "Documentación · Documentation"
+    url: https://github.com/VictorHipp/RevitAutomation/tree/main/docs
+    about: "Guía de instalación, uso y desarrollo · Installation, user and development guides"
