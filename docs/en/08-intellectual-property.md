@@ -39,3 +39,5 @@ No client drawings, reports or project names are included in this repository. Th
 ## 8.6 Contributions
 
 Unless stated otherwise, any contribution submitted to this repository is accepted under the same MIT licence.
+
+Authors and contributors, with what each one did, are listed on the repository front page ([README](../../README.md#authors-and-contributors)). Only people who have given their permission are listed. To appear in GitHub's «Contributors» list, a commit must carry the email of the person's GitHub account; the simplest way is to propose the change with a *pull request* (no write access needed).

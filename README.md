@@ -69,6 +69,15 @@ RevitAutomation/
     └── familias_uniones/        Fallback fitting families (not in Git: Autodesk content)
 ```
 
+## Authors and contributors
+
+| Person | Contribution |
+|---|---|
+| [@VictorHipp](https://github.com/VictorHipp) | Project author: the **CAD-REV** engine and its five buttons (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), the single tab and the installer |
+| [@flexystock](https://github.com/flexystock) (Luis) | CAD-REV improvements: bends over 90°, riser tees, elbow diagnostics in the report, duct reductions, size changes from labels in cable trays and conduits, lighting fixtures inside blocks |
+
+See also [Contributions](docs/en/08-intellectual-property.md#86-contributions).
+
 ## Licence
 
 Copyright © 2026 Victor Hipp Murcia. Released under the [MIT licence](LICENSE). Third-party components keep their own licences; see [Intellectual property](docs/en/08-intellectual-property.md).
