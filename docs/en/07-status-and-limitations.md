@@ -30,6 +30,7 @@ The 19-11-2026, 25-11-2026 and 27-11-2026 updates still need to be checked insid
 - In 3D: valves and dampers cut the runs; grilles at duct elevation, oriented and connected at the end or side.
 - Cable-tray fittings.
 - 2026-11-27: electrical conduit elbows, tees, crosses and reductions; pipes that cross in the drawing stay straight and unjoined; risers with the diameter of their pipe and «REVISAR» lines for small circles without SUBE/BAJA. Details in `codigo/docs/ESPEC_UNIONES_TUBERIAS_Y_TUBOS_2026-11-27.md`.
+- 2026-12-01: **Preparar proyecto** (Prepare project) button (Proyecto panel) and its offer when Tuberías, Conductos and Bandejas start. Builds for 2023–2027; **not yet tested inside Revit**: that it copies what is missing from the Sistemas template (types with their fittings, families, tags, title blocks, view templates, insulation), that it overwrites nothing and that one Ctrl+Z undoes it. Details in `codigo/docs/ESPEC_PROYECTOS_INICIADOS_2026-12-01.md`.
 - 2026-11-28: elbow diagnostics in the report (angle, actual runs, risk and the type's families for every fitting not created; fittings Revit deletes on commit, already subtracted; reason summary under «UNIONES»). Details in `codigo/docs/ESPEC_DIAGNOSTICO_CODOS_2026-11-28.md`.
 - Alignment over a moved and rotated linked CAD: **verified in Revit 2027.4 on 2026-11-28** (link placed centre to centre and rotated 21°: 41 of 42 points fit and everything lands on it). Still to check in 2023–2026.
 - Placement of generic families.

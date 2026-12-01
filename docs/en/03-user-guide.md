@@ -6,7 +6,15 @@ The short end-user guide that ships with the add-in is [`codigo/docs/Guia_CadMep
 
 ## 3.1 Before you start
 
+**Recommended workflow:**
+
+1. **Prepare the project** (only if it was not created from the Sistemas template): RevitAutomation › Proyecto › **Preparar proyecto**.
+2. **Link the CAD** (Insert › Link CAD).
+3. **Model** with the CAD-REV buttons.
+4. **Review the report** (`ultimo_informe.txt`).
+
 - **Create the project from Revit's «Sistemas» (Systems) template** (File › New › Project › Sistemas). It is the recommended one: it has pipe, duct, cable tray and conduit types, their systems and all their fittings, with nothing to download. Other templates may lack types or fittings («Fontanería» has no duct fittings; «Arquitectura» or no template has nothing MEP). See [Installation § 2.4](02-installation.md#24-fittings-systems-template-and-optional-families).
+- **Project already started from another template** (architectural, construction or your office's): click **RevitAutomation › Proyecto › Preparar proyecto** (Prepare project). It copies from Revit's Sistemas template whatever the project is missing (pipe, duct, cable tray and conduit types and systems with their fittings, accessories, lighting and equipment families, tags, title blocks, view templates and insulation types) and adds fittings to the project's types that have none. **It never overwrites anything**: whatever already exists with the same name is kept. One Ctrl+Z undoes it, and the report is saved to `%LOCALAPPDATA%\CadMepRevit\preparar_proyecto.txt`. If you do not click it, the Tuberías, Conductos and Bandejas buttons offer it when something is missing.
 - In the CAD drawing, each network should be on its own layer (`AF`, `ACS`, `SANEAMIENTO`, `P-PIPE`, `M-HVAC-DUCT`, `E-POWR-CNDT`…) and drawn with LINE or POLYLINE in model space. If the drawing was pasted with AutoCAD's «Paste as Block» (everything ends up in an «A$C…» block), it is read the same way: there is no need to explode it.
 - Recommended: link the same DWG in the project (Insert › Link CAD) so the model stays aligned with the architecture.
 

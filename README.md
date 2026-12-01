@@ -12,6 +12,7 @@ Add-in for **Autodesk Revit 2023, 2024, 2025, 2026 and 2027** that adds a single
 
 | Panel | Pulldown | Buttons |
 |---|---|---|
+| Proyecto | — | Prepare project (fills an existing project with whatever it is missing from the Sistemas template, never overwriting anything) |
 | CAD-REV | CAD-REV | Pipes · Ducts · Cable trays · Lighting · Equipment & fire protection (from DWG/DXF to Revit) |
 | Instalaciones | Salas técnicas | Water meters · Electrical · Fire protection · Plumbing |
 | Instalaciones | Fontanería | Plumbing shaft · RITE pipe insulation · Wet-room valves |

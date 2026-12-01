@@ -10,6 +10,7 @@ The add-in is aimed at MEP technicians (plumbing, drainage, HVAC, electrical, li
 
 | Panel | Pulldown | Buttons | Source |
 |---|---|---|---|
+| Proyecto | — | Preparar proyecto (Prepare project) | `src/RevitAutomation/Commands/Proyecto/PrepararProyectoCommand.cs` → `src/CadMepRevit/Revit/ProjectPreparer.cs` |
 | CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit` |
 | Instalaciones | Salas técnicas | 1 · Contadores de agua · 2 · Electricidad · 3 · PCI · 4 · Fontanería | `Commands/SalasTecnicas` |
 | Instalaciones | Fontanería | Patinillo de fontanería · Aislamiento RITE · Llaves de local húmedo | `Commands/Patinillo`, `Commands/Aislamiento`, `Commands/LlavesLocalHumedo` |

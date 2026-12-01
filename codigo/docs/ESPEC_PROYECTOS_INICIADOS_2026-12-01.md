@@ -1,6 +1,6 @@
 # Proyectos ya iniciados: preparar el proyecto, elegir el CAD, convivir con lo modelado y revisiones (01-12-2026)
 
-Estado: **especificación acordada, sin implementar.** Nada de esto está en el código todavía.
+Estado: **fase 1 implementada** (`Revit/ProjectPreparer.cs`, `Commands/Proyecto/PrepararProyectoCommand.cs`, panel «Proyecto», oferta en `ModelFromCadCommand`); compila en 2023–2027 y pasan las pruebas fuera de Revit; **sin probar dentro de Revit**. Fases 2 a 5 sin implementar.
 
 ## 1. Motivo
 
