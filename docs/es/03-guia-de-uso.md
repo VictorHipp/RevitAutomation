@@ -86,4 +86,4 @@ Secciones útiles para revisar un resultado: `Posición`, `UNIONES`, «Pendiente
 | «En este plano no hay nada que modele el botón …» | El plano es de otra instalación; el detalle dice qué botón modela cada capa y cada bloque. |
 | «El proyecto no tiene tipos de …» | Use la plantilla «Sistemas» o Gestionar › Transferir normas de proyecto. |
 | Todo sale diminuto o enorme | Corrija las unidades del archivo (UNIDADES / INSUNITS). |
-| Fallan las uniones | El informe dice qué familia de unión le falta al tipo. |
+| Fallan las uniones | El informe dice qué familia de unión le falta al tipo. Lo más sencillo: crear el proyecto con la plantilla **Sistemas** o pasarle sus tipos con **Gestionar › Transferir normas de proyecto** ([Instalación § 2.4](02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales)). |

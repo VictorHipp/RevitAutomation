@@ -45,9 +45,9 @@ Detailed design specifications and change history (Spanish only) live in [`codig
    ```
 
 3. In `RevitAutomation\codigo`, double-click **`PREPARAR_PC.cmd`**: it installs the .NET 10 and 8 SDKs and, if missing, .NET Framework 4.8 and its Developer Pack.
-4. Recommended: copy the 12 fitting families into `codigo\familias_uniones\`. If they are missing, `CREAR_INSTALADOR.cmd` looks for them in the PC's Revit libraries (or in the folder given with `-Familias`) and, if it cannot find them, warns and creates the installer without them.
-5. Double-click **`CREAR_INSTALADOR.cmd`**: it creates `Instalar_RevitAutomation.exe` next to the `codigo` folder.
-6. Close Revit and double-click **`Instalar_RevitAutomation.exe`**.
+4. Double-click **`CREAR_INSTALADOR.cmd`**: it creates `Instalar_RevitAutomation.exe` next to the `codigo` folder.
+5. Close Revit and double-click **`Instalar_RevitAutomation.exe`**.
+6. In Revit, create your projects from the **Sistemas** (Systems) template: it already includes the pipe, duct, cable tray and conduit fittings CAD-REV needs. The 12 fallback families in `codigo\familias_uniones\` are optional ([details](docs/en/02-installation.md#24-fittings-systems-template-and-optional-families)).
 
 Step by step: [Download and installation](docs/en/02-installation.md). To change the code: [Development](docs/en/04-development.md).
 

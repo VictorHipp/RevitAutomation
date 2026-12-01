@@ -2,7 +2,7 @@
 
 [← Index](../../README.md) · [Español](../es/02-instalacion.md)
 
-The installer `Instalar_RevitAutomation.exe` **is not published**, because it contains families from the Autodesk library. Each PC creates it from the source code. That is why there are two parts:
+The installer `Instalar_RevitAutomation.exe` **is not published**, because it may contain families from the Autodesk library. Each PC creates it from the source code. That is why there are two parts:
 
 - **Part A. Pre-installation**: done **once per PC**. It downloads the project, installs what is needed and creates the installer.
 - **Part B. Installation**: installing the add-in in Revit, updating it and uninstalling it.
@@ -14,7 +14,7 @@ Summary. You only type **one command**, in step 2; everything else is a double-c
 | [2.1](#21-installing-git) | Install Git | Download it from the website and run it |
 | [2.2](#22-downloading-the-repository) | Download the project | `git clone https://github.com/VictorHipp/RevitAutomation.git` |
 | [2.3](#23-setting-up-the-pc-net-10-and-8-sdks) | Install the .NET 10 and 8 SDKs (and .NET Framework 4.8 if missing) | Double-click `codigo\PREPARAR_PC.cmd` |
-| [2.4](#24-getting-the-12-fitting-families) | Add the 12 fitting families (recommended) | Copy them into `codigo\familias_uniones\`, or let `CREAR_INSTALADOR.cmd` look for them |
+| [2.4](#24-fittings-systems-template-and-optional-families) | Fittings: create projects from Revit's **Sistemas** (Systems) template | Nothing to install; the 12 fallback families are optional |
 | [2.5](#25-creating-the-installer) | Create the installer | Double-click `codigo\CREAR_INSTALADOR.cmd` |
 | [2.6](#26-installing-in-revit) | Install in Revit | Double-click `Instalar_RevitAutomation.exe` |
 
@@ -46,7 +46,7 @@ Open the `RevitAutomation\codigo` folder and **double-click `PREPARAR_PC.cmd`**.
 1. It shows what is installed (`[OK]`) and what is missing (`[FALTA]`): .NET 10 SDK, .NET 8 SDK, .NET Framework 4.8 (runtime), .NET Framework 4.8 Developer Pack and Git.
 2. If GitHub CLI is missing, it asks: «¿Va a desarrollar el complemento o subir cambios a GitHub? (S/N)» (will you develop the add-in or push changes to GitHub?). To only install the add-in, answer **N**.
 3. It installs what is missing with no further clicks. Windows asks for administrator permission **once**: click **«Yes»**. Progress is shown in another window.
-4. It checks the 12 fitting families ([2.4](#24-getting-the-12-fitting-families)): it copies the ones it finds and warns (`[AVISO]`) about missing ones; this is not an error. With `PREPARAR_PC.cmd -Familias <folder>` it also searches that folder.
+4. It looks for the 12 optional fallback fitting families ([2.4](#24-fittings-systems-template-and-optional-families)): it copies the ones it finds and reports (`[AVISO]`) the missing ones; this is not an error and, if you use the Sistemas template, there is nothing to do. With `PREPARAR_PC.cmd -Familias <folder>` it also searches that folder.
 5. At the end it shows **«TODO LISTO»** (all done), or what failed and how to fix it. Whatever is already installed is skipped, so you can run it as often as you like.
 
 It uses `winget` when the PC has it. Otherwise it downloads the official installer from its direct link, checks that it is signed by its publisher and runs it. It also enables Git long paths (`core.longpaths`).
@@ -68,46 +68,50 @@ Notes:
 - The first build needs **Internet**: NuGet downloads ACadSharp, the Revit API packages, etc.
 - You do not need Revit to create the installer: without it the Revit API is taken from NuGet.
 
-### 2.4 Getting the 12 fitting families
+### 2.4 Fittings: Systems template and optional families
 
-The installer carries whatever fallback fitting families are in `codigo\familias_uniones\`. CAD-REV uses them as a last resort: in a project with no fitting families loaded (for example one created from an architectural template), without them Revit does not create elbows, tees, crosses or transitions, and the report says so. The installer is still created without them. The list of the 12 files is in [`codigo/familias_uniones/README.md`](../../codigo/familias_uniones/README.md).
+To create elbows, tees, crosses and transitions, CAD-REV uses Revit fitting families. It looks for them in this order and takes the first it finds:
 
-**Why you have to get them yourself.** They are Autodesk content, so they cannot be published in this repository. Also, **Revit 2023–2027 does not install them**: the family library no longer ships with Revit (`C:\ProgramData\Autodesk\RVT <year>\Libraries` is almost empty), and the «Spain» content pack downloaded from the Autodesk Account does not include them either (checked with 2024, 2025 and 2027: it only has architectural and structural families). Autodesk provides them **from inside Revit**, while you are signed in. Any Revit user can get them that way in a few minutes, once.
+1. the ones already assigned to the project's pipe, duct, cable tray and conduit types (*routing preferences*);
+2. any fitting family loaded in the project of that kind and that section;
+3. the family libraries listed in `%APPDATA%\CadMepRevit\bibliotecas.txt`;
+4. the fallback families installed with the add-in (`codigo\familias_uniones\`, optional).
 
-#### Option A (recommended). From Revit, all at once
+**The normal way: create the project from Autodesk's «Sistemas» (Systems) template.** It is installed with Revit (nothing to download) and already includes fittings for all four kinds of network, so the fallback families are not needed. What each Spanish Autodesk template includes (*Families* folders in the Project Browser, checked in Revit 2027):
 
-Do this in the **oldest Revit version** you will use the add-in with: a family saved in Revit 2023 opens in 2023–2027, but one saved in 2027 does not open in earlier versions.
+| Project template | Pipe fittings | Duct fittings | Cable tray fittings | Conduit fittings | CAD-REV buttons covered |
+|---|---|---|---|---|---|
+| **Sistemas** (Systems) | Yes | Yes | Yes | Yes | **All five** |
+| Mecánica (Mechanical) | Yes | Yes | — | — | Tuberías and Conductos |
+| Fontanería (Plumbing) | Yes | No | No | No | Tuberías |
+| None / Construction / Architectural | No | No | No | No | None (fallback families needed) |
 
-1. Open Revit with Internet access and signed in to your Autodesk account.
-2. **File › New › Project** → under *Template file* choose **None** → **OK** → **Metric**. (The project will then only contain the families you load.)
-3. **Insert** tab **› Load Autodesk Family**. Search for and load the 12 families in the [list](../../codigo/familias_uniones/README.md). You can search by part of the name (`M_Codo`, `M_Te`, `M_Cruz`, `M_Transición`) and tick several before clicking **Load**.
-4. **File › Save As › Library › Family**. Under *Family to save* choose **«All families»** and an empty folder (for example `C:\FamiliasUniones`). Revit saves each family as an `.rfa` with its name.
-5. Create the installer pointing at that folder: the script copies the 12 into `codigo\familias_uniones\` and includes them.
+(«—»: not checked. Luminarias and Equipos y PCI create no fittings.)
+
+- **New project:** **File › New › Project** and choose **Sistemas**. If it is not listed, click **Browse** and open `C:\ProgramData\Autodesk\RVT <year>\Templates\Spanish\Systems-DefaultESPESP.rte`.
+- **Project already started from another template** (or your office template, if it has no fittings): create a separate empty project from the **Sistemas** template, keep it open and, in your project, use **Manage › Transfer Project Standards**: source, the Sistemas project; tick the pipe, duct, cable tray and conduit types. The types arrive with their fittings.
+
+If a project is missing a fitting, the CAD-REV report says so under «UNIONES», with these same fixes.
+
+#### Optional: the 12 fallback families
+
+They are only useful for projects **with no fittings at all** (for example an architectural model where services are being added) when the types cannot be transferred. The installer includes **every** `.rfa` in `codigo\familias_uniones\`; if the folder is empty it is still created, and CAD-REV uses the project's fittings.
+
+They are Autodesk content: they are not in this repository, Revit 2023–2027 does not install them as files, and the «Spain» content pack from the Autodesk Account does not include them either (checked with 2024, 2025 and 2027). If you want them:
+
+1. Open a project created from the **Sistemas** template (preferably in the **oldest Revit version** you will use: a family saved in 2023 opens in 2023–2027, but one saved in 2027 does not open in earlier versions).
+2. **File › Save As › Library › Family** → under *Family to save* choose **«All families»** → an empty folder.
+3. Copy the fitting families (elbows, tees, crosses, transitions and reducers) for pipe, duct, cable tray and conduit into `codigo\familias_uniones\`; or give the folder when creating the installer:
 
    ```powershell
-   .\CREAR_INSTALADOR.cmd -Familias 'C:\FamiliasUniones'
+   .\CREAR_INSTALADOR.cmd -Familias '<folder>'
    ```
 
-If one does not appear under that exact name in *Load Autodesk Family*, load an equivalent one (option C): the installer will warn about the missing one, but CAD-REV will use whatever is there.
+   With `-Familias` (or the `REVITAUTOMATION_FAMILIAS` variable, or the installed Revit libraries) the script copies only the 12 in the [list](../../codigo/familias_uniones/README.md), by exact name. Current templates use other names (for example `M_Codo - Soldado - Genérico`): copy those by hand. CAD-REV recognises fitting families by the meaning of their name, in Spanish or English (`Core/FittingNames.cs`), and checks their category and part type when loading them.
 
-#### Option B. Reuse a copy you already have
-
-Keep the folder from step 4 (USB drive, private cloud or a shared folder in your organisation) and use it on each PC or each time you create the installer:
-
-- with `CREAR_INSTALADOR.cmd -Familias '<folder>'` or `PREPARAR_PC.cmd -Familias '<folder>'`; or
-- once per PC, with the environment variable, so you never have to give it again:
-
-  ```powershell
-  [Environment]::SetEnvironmentVariable('REVITAUTOMATION_FAMILIAS', '<folder>', 'User')
-  ```
-
-`PREPARAR_PC.cmd` and `CREAR_INSTALADOR.cmd` look for any missing families, in this order: the `-Familias` folder, the `REVITAUTOMATION_FAMILIAS` variable and the installed Revit libraries. If any are still missing, they **warn and create the installer without them**.
+The «Faltan N de las 12 familias de uniones» warning from `PREPARAR_PC.cmd` and `CREAR_INSTALADOR.cmd` is informational: there is nothing to fix if you use the Sistemas template.
 
 Do not distribute these families, or an installer that contains them, outside your organisation: they belong to Autodesk.
-
-#### Option C. Equivalent families
-
-Any other elbow, tee, cross and transition families for pipe, rectangular duct and round duct also work, whatever their name. CAD-REV recognises fitting families by the meaning of their name (`Core/FittingNames.cs`) and checks their category and part type when loading them. Put them in `codigo\familias_uniones\` or in a library listed in `%APPDATA%\CadMepRevit\bibliotecas.txt`.
 
 ### 2.5 Creating the installer
 
@@ -139,7 +143,7 @@ powershell -ExecutionPolicy Bypass -File crear_instalador.ps1 -Salida C:\Temp\ou
 | `PREPARAR_PC.cmd`: «La firma digital del archivo descargado no es válida…» | The downloaded file is not the original (interrupted download or a proxy altering it). It is not run. Try again or download it from the official link shown. |
 | «Las pruebas automáticas han fallado» | A test failed; read the lines above. To build anyway: `crear_instalador.ps1 -SinPruebas`. |
 | «La compilación para Revit <year> ha fallado» | Usually no Internet for NuGet, or a code error. Check the connection and the compiler messages. |
-| «AVISO: Faltan N de las 12 familias de uniones» | They are not in `codigo\familias_uniones\` and the automatic search did not find them. The installer is still created, without them. To include them, add them ([2.4](#24-getting-the-12-fitting-families)) and create it again. |
+| «AVISO: Faltan N de las 12 familias de uniones» | They are not in `codigo\familias_uniones\` and the automatic search did not find them. The installer is still created, without them. There is nothing to fix if projects are created from the Sistemas template ([2.4](#24-fittings-systems-template-and-optional-families)); to include the fallback, add them and create it again. |
 | «… contiene '…' (datos de este equipo)» | A file of the package contains your user/PC name. Build without debug symbols (the script does it by default). |
 
 ## Part B. Installation

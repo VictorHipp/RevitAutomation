@@ -2,13 +2,13 @@
 
 [English](README.md) · **Español**
 
-El instalador copia los `.rfa` de esta carpeta en la carpeta `Familias` del complemento. CAD-REV los usa como **última biblioteca** para codos, tes, cruces y transiciones cuando ni el proyecto ni las bibliotecas de la oficina tienen ninguna (si no, Revit no puede crear las uniones).
+El instalador copia los `.rfa` de esta carpeta en la carpeta `Familias` del complemento. CAD-REV los usa como **última biblioteca** para codos, tes, cruces y transiciones cuando ni el proyecto ni las bibliotecas de la oficina tienen ninguna. Son **opcionales**: con la plantilla Sistemas de Revit no hacen falta.
 
 ## Por qué no están en Git
 
 Son familias de la **biblioteca de contenido de Autodesk Revit** (biblioteca métrica de España): pertenecen a Autodesk y no están cubiertas por la licencia MIT de este proyecto. El `.gitignore` de la raíz las excluye (`codigo/familias_uniones/*.rfa`). Vea [Propiedad intelectual](../../docs/es/08-propiedad-intelectual.md).
 
-## Qué tiene que haber aquí antes de ejecutar `CREAR_INSTALADOR.cmd`
+## Las 12 que busca `CREAR_INSTALADOR.cmd`
 
 Si falta alguna, `crear_instalador.ps1` la busca y la copia aquí. Busca en la carpeta `-Familias`, en la variable `REVITAUTOMATION_FAMILIAS` y en las bibliotecas de Revit instaladas. Si no la encuentra, avisa y crea el instalador sin ella. El juego original es:
 
@@ -27,15 +27,16 @@ Si falta alguna, `crear_instalador.ps1` la busca y la copia aquí. Busca en la c
 | `M_Cruz redonda - Recto.rfa` | Cruz de conducto redondo |
 | `M_Transición redonda - Ángulo.rfa` | Transición de conducto redondo |
 
-## Cómo conseguirlas
+## ¿Hacen falta?
 
-Revit 2023–2027 no las instala, y el paquete de contenido «España» de la cuenta de Autodesk tampoco las trae. Se consiguen **desde Revit**, una sola vez. Instrucciones completas: [Descarga e instalación § 2.4](../../docs/es/02-instalacion.md#24-conseguir-las-12-familias-de-uniones). En resumen:
+**Normalmente, no.** Si el proyecto se crea con la plantilla **Sistemas** de Autodesk (viene con Revit), ya trae las uniones de tubería, conducto, bandeja y tubo, y CAD-REV usa esas. Estas familias solo sirven de reserva para proyectos sin ninguna unión. Revit 2023–2027 no las instala como archivos y el paquete de contenido «España» de la cuenta de Autodesk tampoco las trae.
 
-1. En la **versión de Revit más antigua** que vaya a usar: **Archivo › Nuevo › Proyecto** (plantilla **Ninguno**, **Métrico**).
-2. **Insertar › Cargar familia de Autodesk** → busque y cargue las 12.
-3. **Archivo › Guardar como › Biblioteca › Familia** → **«Todas las familias»** → una carpeta vacía.
-4. `CREAR_INSTALADOR.cmd -Familias '<esa carpeta>'` las copia aquí. Para no indicarla más, ponga la carpeta en la variable `REVITAUTOMATION_FAMILIAS`.
+Instrucciones completas, con la tabla de qué trae cada plantilla: [Descarga e instalación § 2.4](../../docs/es/02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales). Si quiere tenerlas:
 
-También valen **familias equivalentes** con otros nombres: CAD-REV reconoce las familias de unión por el significado de su nombre (`Core/FittingNames.cs`) y comprueba su categoría y su tipo de pieza al cargarlas.
+1. Abra un proyecto creado con la plantilla **Sistemas**, mejor en la **versión de Revit más antigua** que vaya a usar.
+2. **Archivo › Guardar como › Biblioteca › Familia** → **«Todas las familias»** → una carpeta vacía.
+3. Copie aquí las familias de unión. `CREAR_INSTALADOR.cmd -Familias '<carpeta>'` solo copia por su nombre exacto las 12 de la tabla; las de las plantillas actuales tienen otros nombres (por ejemplo `M_Codo - Soldado - Genérico`) y se copian a mano. El instalador incluye **todos** los `.rfa` de esta carpeta.
+
+CAD-REV reconoce las familias de unión por el significado de su nombre, en español o en inglés (`Core/FittingNames.cs`), y comprueba su categoría y su tipo de pieza al cargarlas.
 
 Después, genere el instalador: [Descarga e instalación § 2.5](../../docs/es/02-instalacion.md#25-crear-el-instalador).

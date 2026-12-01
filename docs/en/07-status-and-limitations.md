@@ -43,7 +43,7 @@ Check `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados�
 - Fittings depend on the type's Routing Preferences; Revit can reject runs shorter than the fitting.
 - An eccentric reducer (parallel axes offset by at most half the width difference) is joined; any other off-centre transition (axes neither intersect nor parallel) is left unjoined.
 - Four-way pipe junctions are left for the technician (electrical conduits get crosses since 2026-11-27).
-- Fittings need families: if the project type has no fittings and there is no library and none of the 12 fallback families, none are created (PREPARAR_PC and CREAR_INSTALADOR warn when they are missing).
+- Fittings need families in the project: the **Sistemas** (Systems) Revit template already has them. In a project with no fittings (architectural, construction or no template), if there is no library and no fallback families, none are created and the report says how to fix it (Sistemas template or Manage › Transfer Project Standards). See [Installation § 2.4](02-installation.md#24-fittings-systems-template-and-optional-families).
 - Sanitary reductions are concentric (eccentric needs a family that is not available).
 - Equipment areas drawn in great detail (filters, valves and flanges as loose lines) may yield odd-width pieces: review them.
 - 3D markers (`DirectShape`) have no connectors: they do not connect or form systems.

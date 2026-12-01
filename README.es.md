@@ -43,9 +43,9 @@ Las especificaciones de diseño y el historial de cambios detallados están en [
    ```
 
 3. En `RevitAutomation\codigo`, doble clic en **`PREPARAR_PC.cmd`**: instala los SDK de .NET 10 y 8 y, si faltan, .NET Framework 4.8 y su Developer Pack.
-4. Recomendado: copie las 12 familias de uniones en `codigo\familias_uniones\`. Si no están, `CREAR_INSTALADOR.cmd` las busca en las bibliotecas de Revit del PC (o en la carpeta que indique con `-Familias`) y, si no las encuentra, avisa y crea el instalador sin ellas.
-5. Doble clic en **`CREAR_INSTALADOR.cmd`**: crea `Instalar_RevitAutomation.exe` junto a la carpeta `codigo`.
-6. Cierre Revit y haga doble clic en **`Instalar_RevitAutomation.exe`**.
+4. Doble clic en **`CREAR_INSTALADOR.cmd`**: crea `Instalar_RevitAutomation.exe` junto a la carpeta `codigo`.
+5. Cierre Revit y haga doble clic en **`Instalar_RevitAutomation.exe`**.
+6. En Revit, cree los proyectos con la plantilla **Sistemas**: ya trae las uniones de tubería, conducto, bandeja y tubo que necesita CAD-REV. Las 12 familias de reserva de `codigo\familias_uniones\` son opcionales ([detalles](docs/es/02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales)).
 
 Paso a paso: [Descarga e instalación](docs/es/02-instalacion.md). Para cambiar el código: [Desarrollo](docs/es/04-desarrollo.md).
 

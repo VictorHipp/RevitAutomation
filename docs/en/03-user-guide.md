@@ -86,4 +86,4 @@ Useful sections when checking a result: `Posición`, `UNIONES`, «Pendiente ante
 | «En este plano no hay nada que modele el botón …» | The drawing belongs to another service; the detail says which button models each layer and block. |
 | «El proyecto no tiene tipos de …» | Use the «Sistemas» template, or Manage › Transfer Project Standards. |
 | Everything is tiny or huge | Fix the drawing units (UNITS / INSUNITS). |
-| Fittings fail | The report says which fitting family the type is missing. |
+| Fittings fail | The report says which fitting family the type is missing. The simplest fix: create the project from the **Sistemas** (Systems) template, or bring in its types with **Manage › Transfer Project Standards** ([Installation § 2.4](02-installation.md#24-fittings-systems-template-and-optional-families)). |

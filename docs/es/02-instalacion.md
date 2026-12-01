@@ -2,7 +2,7 @@
 
 [← Índice](../../README.es.md) · [English](../en/02-installation.md)
 
-El instalador `Instalar_RevitAutomation.exe` **no se publica**, porque lleva familias de la biblioteca de Autodesk. Cada PC lo crea a partir del código. Por eso hay dos partes:
+El instalador `Instalar_RevitAutomation.exe` **no se publica**, porque puede llevar familias de la biblioteca de Autodesk. Cada PC lo crea a partir del código. Por eso hay dos partes:
 
 - **Parte A. Preinstalación**: se hace **una vez por PC**. Descarga el proyecto, instala lo necesario y crea el instalador.
 - **Parte B. Instalación**: instalar el complemento en Revit, actualizarlo y desinstalarlo.
@@ -14,7 +14,7 @@ Resumen. Solo hay que escribir **un comando**, el del paso 2; todo lo demás es 
 | [2.1](#21-instalar-git) | Instalar Git | Descargarlo de la web y ejecutarlo |
 | [2.2](#22-descargar-el-repositorio) | Descargar el proyecto | `git clone https://github.com/VictorHipp/RevitAutomation.git` |
 | [2.3](#23-preparar-el-pc-sdk-de-net-10-y-8) | Instalar los SDK de .NET 10 y 8 (y .NET Framework 4.8 si falta) | Doble clic en `codigo\PREPARAR_PC.cmd` |
-| [2.4](#24-conseguir-las-12-familias-de-uniones) | Poner las 12 familias de uniones (recomendado) | Copiarlas en `codigo\familias_uniones\`, o dejar que `CREAR_INSTALADOR.cmd` las busque |
+| [2.4](#24-uniones-plantilla-sistemas-y-familias-opcionales) | Uniones: crear los proyectos con la plantilla **Sistemas** de Revit | Nada que instalar; las 12 familias de reserva son opcionales |
 | [2.5](#25-crear-el-instalador) | Crear el instalador | Doble clic en `codigo\CREAR_INSTALADOR.cmd` |
 | [2.6](#26-instalar-en-revit) | Instalar en Revit | Doble clic en `Instalar_RevitAutomation.exe` |
 
@@ -46,7 +46,7 @@ Abra la carpeta `RevitAutomation\codigo` y haga **doble clic en `PREPARAR_PC.cmd
 1. Muestra qué hay instalado (`[OK]`) y qué falta (`[FALTA]`): SDK de .NET 10, SDK de .NET 8, .NET Framework 4.8 (runtime), Developer Pack de .NET Framework 4.8 y Git.
 2. Si GitHub CLI no está, pregunta: «¿Va a desarrollar el complemento o subir cambios a GitHub? (S/N)». Para solo instalar el complemento, responda **N**.
 3. Instala lo que falta sin más clics. Windows pide permiso de administrador **una vez**: pulse **«Sí»**. El progreso se ve en otra ventana.
-4. Comprueba las 12 familias de uniones ([2.4](#24-conseguir-las-12-familias-de-uniones)): copia las que encuentre y avisa (`[AVISO]`) de las que falten; no es un error. Con `PREPARAR_PC.cmd -Familias <carpeta>` las busca también en esa carpeta.
+4. Busca las 12 familias de uniones de reserva, que son opcionales ([2.4](#24-uniones-plantilla-sistemas-y-familias-opcionales)): copia las que encuentre e informa (`[AVISO]`) de las que falten; no es un error y, si usa la plantilla Sistemas, no hace falta hacer nada. Con `PREPARAR_PC.cmd -Familias <carpeta>` las busca también en esa carpeta.
 5. Al terminar muestra **«TODO LISTO»**, o qué ha fallado y cómo corregirlo. Lo ya instalado se salta, así que puede ejecutarlo las veces que quiera.
 
 Usa `winget` si el PC lo tiene. Si no, descarga el instalador oficial desde su enlace directo, comprueba que está firmado por su fabricante y lo ejecuta. También activa las rutas largas de Git (`core.longpaths`).
@@ -68,46 +68,50 @@ Notas:
 - La primera compilación necesita **Internet**: NuGet descarga ACadSharp, los paquetes de la API de Revit, etc.
 - No hace falta tener Revit para crear el instalador: sin Revit, la API se toma de NuGet.
 
-### 2.4 Conseguir las 12 familias de uniones
+### 2.4 Uniones: plantilla Sistemas y familias opcionales
 
-El instalador lleva las familias de uniones de reserva que haya en `codigo\familias_uniones\`. CAD-REV las usa como último recurso: en un proyecto sin familias de uniones cargadas (por ejemplo, uno creado con una plantilla de arquitectura), sin ellas Revit no crea codos, tes, cruces ni transiciones, y el informe lo indica. Sin ellas el instalador se crea igualmente. La lista de los 12 archivos está en [`codigo/familias_uniones/LEEME.md`](../../codigo/familias_uniones/LEEME.md).
+Para crear codos, tes, cruces y transiciones, CAD-REV usa familias de unión de Revit. Las busca en este orden y se queda con la primera que encuentra:
 
-**Por qué hay que conseguirlas a mano.** Son contenido de Autodesk: no se pueden publicar en este repositorio. Además, **Revit 2023–2027 no las instala**: la biblioteca de familias ya no viene con Revit (`C:\ProgramData\Autodesk\RVT <año>\Libraries` queda casi vacía), y el paquete de contenido «España» que se descarga de la cuenta de Autodesk tampoco las trae (comprobado con 2024, 2025 y 2027: solo tiene familias de arquitectura y estructura). Autodesk las da **desde dentro de Revit**, con la sesión de su cuenta iniciada. Cualquier usuario de Revit puede conseguirlas así en unos minutos, una sola vez.
+1. las que ya tienen asignadas los tipos de tubería, conducto, bandeja y tubo del proyecto (*preferencias de enrutamiento*);
+2. cualquier familia de unión cargada en el proyecto de esa clase y esa sección;
+3. las bibliotecas de familias de `%APPDATA%\CadMepRevit\bibliotecas.txt`;
+4. las familias de reserva instaladas con el complemento (`codigo\familias_uniones\`, opcionales).
 
-#### Opción A (recomendada). Desde Revit, todas de una vez
+**Lo normal: cree el proyecto con la plantilla «Sistemas» de Autodesk.** Viene instalada con Revit (no hay que descargar nada) y ya trae las uniones de los cuatro tipos de red. Así no hacen falta las familias de reserva. Lo que trae cada plantilla de Autodesk en español (carpetas *Familias* del Navegador de proyectos, comprobado en Revit 2027):
 
-Hágalo en la **versión de Revit más antigua** en la que vaya a usar el complemento: una familia guardada en Revit 2023 se abre en 2023–2027, pero una guardada en 2027 no se abre en versiones anteriores.
+| Plantilla del proyecto | Uniones de tubería | Uniones de conducto | Uniones de bandeja | Uniones de tubo | Botones de CAD-REV cubiertos |
+|---|---|---|---|---|---|
+| **Sistemas** | Sí | Sí | Sí | Sí | **Los cinco** |
+| Mecánica | Sí | Sí | — | — | Tuberías y Conductos |
+| Fontanería | Sí | No | No | No | Tuberías |
+| Ninguna / Construcción / Arquitectura | No | No | No | No | Ninguno (hacen falta las familias de reserva) |
 
-1. Abra Revit con Internet y su cuenta de Autodesk iniciada.
-2. **Archivo › Nuevo › Proyecto** → en *Archivo de plantilla* elija **Ninguno** → **Aceptar** → **Métrico**. (Así el proyecto solo tendrá las familias que cargue.)
-3. Pestaña **Insertar › Cargar familia de Autodesk**. Busque y cargue las 12 familias de la [lista](../../codigo/familias_uniones/LEEME.md). Puede buscar por partes (`M_Codo`, `M_Te`, `M_Cruz`, `M_Transición`) y marcar varias antes de pulsar **Cargar**.
-4. **Archivo › Guardar como › Biblioteca › Familia**. En *Familia que guardar* elija **«Todas las familias»** y una carpeta vacía (por ejemplo `C:\FamiliasUniones`). Revit guarda cada familia como `.rfa` con su nombre.
-5. Cree el instalador indicando esa carpeta: el script copia las 12 a `codigo\familias_uniones\` y las incluye.
+(«—»: sin comprobar. Luminarias y Equipos y PCI no crean uniones.)
+
+- **Proyecto nuevo:** **Archivo › Nuevo › Proyecto** y elija **Sistemas**. Si no aparece en la lista, pulse **Examinar** y abra `C:\ProgramData\Autodesk\RVT <año>\Templates\Spanish\Systems-DefaultESPESP.rte`.
+- **Proyecto ya empezado con otra plantilla** (o la plantilla de su oficina, si no trae uniones): cree aparte un proyecto vacío con la plantilla **Sistemas**, déjelo abierto y, en su proyecto, use **Gestionar › Transferir normas de proyecto**: origen, el proyecto de Sistemas; marque los tipos de tubería, conducto, bandeja de cables y tubo. Los tipos llegan con sus uniones.
+
+Si en un proyecto falta alguna unión, el informe de CAD-REV lo dice en «UNIONES», con estas mismas soluciones.
+
+#### Opcional: las 12 familias de reserva
+
+Solo sirven para proyectos **sin ninguna unión** (por ejemplo, un modelo de arquitectura al que se añaden instalaciones) cuando no se pueden transferir los tipos. El instalador incluye **todos** los `.rfa` que haya en `codigo\familias_uniones\`; si la carpeta está vacía, se crea igual y CAD-REV usa las del proyecto.
+
+Son contenido de Autodesk: no están en este repositorio, Revit 2023–2027 no las instala como archivos y el paquete de contenido «España» de la cuenta de Autodesk tampoco las trae (comprobado con 2024, 2025 y 2027). Si las quiere tener:
+
+1. Abra un proyecto creado con la plantilla **Sistemas** (mejor en la **versión de Revit más antigua** que vaya a usar: una familia guardada en 2023 se abre en 2023–2027, pero una guardada en 2027 no se abre en versiones anteriores).
+2. **Archivo › Guardar como › Biblioteca › Familia** → en *Familia que guardar* elija **«Todas las familias»** → una carpeta vacía.
+3. Copie a `codigo\familias_uniones\` las familias de unión (codos, tes, cruces, transiciones y reductores) de tubería, conducto, bandeja y tubo; o indique la carpeta al crear el instalador:
 
    ```powershell
-   .\CREAR_INSTALADOR.cmd -Familias 'C:\FamiliasUniones'
+   .\CREAR_INSTALADOR.cmd -Familias '<carpeta>'
    ```
 
-Si alguna no aparece con ese nombre exacto en *Cargar familia de Autodesk*, cargue la equivalente (opción C): el instalador avisará de la que falte, pero CAD-REV usará la que haya.
+   Con `-Familias` (o la variable `REVITAUTOMATION_FAMILIAS`, o las bibliotecas de Revit instaladas) el script copia solo las 12 de la [lista](../../codigo/familias_uniones/LEEME.md) por su nombre exacto. Los nombres de las plantillas actuales son otros (por ejemplo `M_Codo - Soldado - Genérico`): cópielas a mano. CAD-REV reconoce las familias de unión por el significado de su nombre, en español o en inglés (`Core/FittingNames.cs`), y comprueba su categoría y su tipo de pieza al cargarlas.
 
-#### Opción B. Reutilizar una copia ya conseguida
-
-Guarde la carpeta del paso 4 (memoria USB, nube privada o una carpeta compartida de su oficina) y úsela en cada PC o cada vez que cree el instalador:
-
-- con `CREAR_INSTALADOR.cmd -Familias '<carpeta>'` o `PREPARAR_PC.cmd -Familias '<carpeta>'`; o
-- una vez por PC, con la variable de entorno, para no tener que indicarla más:
-
-  ```powershell
-  [Environment]::SetEnvironmentVariable('REVITAUTOMATION_FAMILIAS', '<carpeta>', 'User')
-  ```
-
-`PREPARAR_PC.cmd` y `CREAR_INSTALADOR.cmd` buscan las que falten, por este orden: la carpeta `-Familias`, la variable `REVITAUTOMATION_FAMILIAS` y las bibliotecas de Revit instaladas. Si aun así falta alguna, **avisan y crean el instalador sin ella**.
+El aviso «Faltan N de las 12 familias de uniones» de `PREPARAR_PC.cmd` y `CREAR_INSTALADOR.cmd` es informativo: no hace falta corregirlo si usa la plantilla Sistemas.
 
 No reparta esas familias ni un instalador que las lleve fuera de su organización: son de Autodesk.
-
-#### Opción C. Familias equivalentes
-
-También valen otras familias de codo, te, cruz y transición para tubería, conducto rectangular y conducto redondo, con cualquier nombre. CAD-REV reconoce las familias de unión por el significado de su nombre (`Core/FittingNames.cs`) y comprueba su categoría y su tipo de pieza al cargarlas. Póngalas en `codigo\familias_uniones\` o en una biblioteca de `%APPDATA%\CadMepRevit\bibliotecas.txt`.
 
 ### 2.5 Crear el instalador
 
@@ -139,7 +143,7 @@ powershell -ExecutionPolicy Bypass -File crear_instalador.ps1 -Salida C:\Temp\sa
 | `PREPARAR_PC.cmd`: «La firma digital del archivo descargado no es válida…» | El archivo descargado no es el original (descarga cortada o un proxy que lo modifica). No se ejecuta. Repita o descárguelo desde el enlace oficial que indica. |
 | «Las pruebas automáticas han fallado» | Ha fallado una prueba; lea las líneas anteriores. Para generar igualmente: `crear_instalador.ps1 -SinPruebas`. |
 | «La compilación para Revit <año> ha fallado» | Normalmente falta Internet para NuGet, o hay un error en el código. Compruebe la conexión y los mensajes del compilador. |
-| «AVISO: Faltan N de las 12 familias de uniones» | No están en `codigo\familias_uniones\` ni la búsqueda automática las ha encontrado. El instalador se crea igualmente, sin ellas. Si las quiere dentro, póngalas ([2.4](#24-conseguir-las-12-familias-de-uniones)) y vuelva a crearlo. |
+| «AVISO: Faltan N de las 12 familias de uniones» | No están en `codigo\familias_uniones\` ni la búsqueda automática las ha encontrado. El instalador se crea igualmente, sin ellas. No hace falta corregirlo si los proyectos se crean con la plantilla Sistemas ([2.4](#24-uniones-plantilla-sistemas-y-familias-opcionales)); si quiere la reserva dentro, póngalas y vuelva a crearlo. |
 | «… contiene '…' (datos de este equipo)» | Un archivo del paquete lleva su nombre de usuario o de equipo. Compile sin símbolos de depuración (el script lo hace por defecto). |
 
 ## Parte B. Instalación

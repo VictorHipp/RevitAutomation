@@ -43,7 +43,7 @@ Revise `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados
 - Las uniones dependen de las preferencias de enrutamiento del tipo; Revit puede rechazar tramos más cortos que la pieza.
 - Una reducción excéntrica (ejes paralelos desplazados como mucho la mitad de la diferencia de anchos) se une; otra transición descentrada (los ejes ni se cortan ni son paralelos) queda sin unir.
 - Los encuentros de cuatro tuberías los resuelve el técnico (los tubos eléctricos sí llevan cruz desde el 27-11-2026).
-- Las uniones necesitan familias: si el tipo del proyecto no tiene piezas y no hay biblioteca ni las 12 familias de reserva, no se crea ninguna (PREPARAR_PC y CREAR_INSTALADOR avisan si faltan).
+- Las uniones necesitan familias en el proyecto: con la plantilla **Sistemas** de Revit ya están. En un proyecto sin uniones (plantilla de arquitectura, construcción o ninguna), si no hay biblioteca ni familias de reserva, no se crea ninguna y el informe dice cómo resolverlo (plantilla Sistemas o Gestionar › Transferir normas de proyecto). Ver [Instalación § 2.4](02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales).
 - Las reducciones de saneamiento son concéntricas (la excéntrica necesita una familia que no hay).
 - Zonas de equipos dibujadas con mucho detalle (filtros, válvulas y bridas con líneas sueltas) pueden dar piezas de anchos raros: revíselas.
 - Los marcadores 3D (`DirectShape`) no tienen conectores: no se conectan ni forman sistemas.

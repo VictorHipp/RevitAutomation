@@ -41,7 +41,7 @@ git push                      # al terminar: sube sus cambios
 
 | Elemento | Por qué | Cómo recuperarlo |
 |---|---|---|
-| `codigo/familias_uniones/*.rfa` (12 familias de uniones) | Contenido de la biblioteca de Autodesk, no cubierto por la licencia de este proyecto | [Descarga e instalación § 2.4](02-instalacion.md#24-conseguir-las-12-familias-de-uniones) |
+| `codigo/familias_uniones/*.rfa` (12 familias de uniones, opcionales) | Contenido de la biblioteca de Autodesk, no cubierto por la licencia de este proyecto | [Descarga e instalación § 2.4](02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales) |
 | `Instalar_RevitAutomation.exe` | Archivo generado | [Descarga e instalación § 2.5](02-instalacion.md#25-crear-el-instalador) |
 | `bin/`, `obj/` | Resultado de la compilación | Se generan solos |
 | `codigo/ejemplos/ejemplo_mep.dwg` | Lo generan las pruebas y sale distinto en cada ejecución; se conserva la versión DXF | No hace falta |
