@@ -35,6 +35,7 @@ If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es
 
 - **Pipes:** slopes and written elevations from the drawing, relative to the chosen level. Invert/soffit elevations (C.I., solera, fondo) are converted to the axis using the outer radius. Without any written elevation, the highest point is placed at +2500 mm (suspended) or −600 mm (buried) and flagged `SUPUESTO`.
 - **Ducts, trays, conduits:** axis at 2500 mm above the level, then the **ceiling-following rule** places the top 100 mm under the slab above.
+- **No slab above** (the project has no floors over the level, nor in links): Tuberías, Conductos and Bandejas ask for the **level and height** of the networks with no elevation in the drawing: **at the elevation of the CAD in Revit** (they sit on the same plane as the CAD and show in the plan view without changing the view range) or at a height above the level. The choice is remembered while Revit stays open; whatever the drawing fixes (elevations and slopes) is kept.
 - **Grilles, accessories, equipment:** at the elevation of their run.
 - **Other devices** use usual heights, flagged `SUPUESTO`: lighting 2700 mm (wall/emergency 2200), switches 1100, presence detectors 2700, sockets 300, panels 1500, extinguishers 1000, hose reels 1500, call points 1200, sirens 2300, signs 2100, fire detectors 2700.
 

@@ -35,6 +35,7 @@ Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qu
 
 - **Tuberías:** pendientes y cotas escritas en el plano, relativas al nivel elegido. Las cotas C.I., solera o fondo se convierten a cota de eje con el radio exterior. Sin ninguna cota escrita, el punto más alto queda a +2500 mm (red colgada) o −600 mm (enterrada), marcado `SUPUESTO`.
 - **Conductos, bandejas y tubos eléctricos:** eje a 2500 mm sobre el nivel y, después, la **regla «sigue el techo»** deja su parte superior 100 mm bajo el forjado de encima.
+- **Sin forjado encima** (el proyecto no tiene forjados sobre el nivel ni en los vínculos): Tuberías, Conductos y Bandejas preguntan **el nivel y la altura** de las redes sin cota en el plano: **a la cota a la que está el CAD en Revit** (así quedan en el mismo plano que el CAD y se ven en la planta sin tocar el rango de vista) o a una altura sobre el nivel. Lo elegido se recuerda mientras Revit siga abierto; lo que el plano fija (cotas y pendientes) se conserva.
 - **Rejillas, accesorios y equipos:** a la cota de su red.
 - **Resto de dispositivos:** alturas habituales marcadas `SUPUESTO`: luminarias 2700 mm (apliques y emergencias 2200), interruptores 1100, detectores de presencia 2700, tomas 300, cuadros 1500, extintores 1000, BIE 1500, pulsadores 1200, sirenas 2300, señales 2100, detectores de incendio 2700.
 
