@@ -42,7 +42,9 @@ uno (tubería, conducto, luminaria, extintor…). Se recuerda para los siguiente
 
 CÓMO SE USA (botones 1 a 5)
 1. Pulse el botón de la instalación.
-2. Elija el archivo .dwg o .dxf.
+2. Elija el plano de la lista de CAD del proyecto (o "Otro archivo…"). Con la casilla
+   "Modelar solo una zona", dibuje después un rectángulo en la planta: solo se modela
+   lo que cae dentro.
 3. Solo en Tuberías, Conductos y Bandejas: puede elegir también el DWF del MISMO plano
    (opcional; pulse Cancelar si no lo tiene). Sus textos se suman a los del DWG, sin
    duplicar, para leer las medidas escritas. Si el DWF no coincide con el DWG (otro plano

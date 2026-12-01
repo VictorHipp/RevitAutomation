@@ -1,6 +1,6 @@
 # Proyectos ya iniciados: preparar el proyecto, elegir el CAD, convivir con lo modelado y revisiones (01-12-2026)
 
-Estado: **fase 1 implementada** (`Revit/ProjectPreparer.cs`, `Commands/Proyecto/PrepararProyectoCommand.cs`, panel «Proyecto», oferta en `ModelFromCadCommand`); compila en 2023–2027, pasan las pruebas fuera de Revit y **funciona dentro de Revit** (probado por el usuario el 01-12-2026: copia de la plantilla Sistemas todas las familias que faltan). Falta probarlo en las demás versiones y en un modelo colaborativo. Fases 2 a 5 sin implementar.
+Estado: **fase 1 implementada** (`Revit/ProjectPreparer.cs`, `Commands/Proyecto/PrepararProyectoCommand.cs`, panel «Proyecto», oferta en `ModelFromCadCommand`); compila en 2023–2027, pasan las pruebas fuera de Revit y **funciona dentro de Revit** (probado por el usuario el 01-12-2026: copia de la plantilla Sistemas todas las familias que faltan). Falta probarlo en las demás versiones y en un modelo colaborativo. **Fase 2 implementada** (`Ui/CadPickerForm.cs`, `CadPlacement.ProjectCads`, `Core/DrawingZone.cs`, `ModelInventory.ReasonOutsideZone`): compila en 2023–2027, pasan las pruebas fuera de Revit (566, con `ZoneTests`) y la comparación de planes sin cambios; **sin probar dentro de Revit**. Fases 3 a 5 sin implementar.
 
 ## 1. Motivo
 
@@ -84,6 +84,7 @@ Cada botón de CAD-REV (y las herramientas que dependen de tipos, familias o caj
 1. Al pulsar un botón de CAD-REV sale un **cuadro con la lista de todos los CAD del proyecto**, vinculados e importados: nombre del archivo, nivel o vista donde está, si es «solo vista actual» y si está visible en la vista activa. Viene preseleccionado el que esté seleccionado en la vista o, si no, el visible en la vista activa.
 2. **Zona (opcional):** casilla «Modelar solo una zona»: al aceptar, se dibuja un rectángulo en la vista y solo se modela lo del CAD que cae dentro.
 3. Se lee el archivo del CAD elegido. El cuadro de abrir archivo solo aparece si el CAD no está vinculado ni importado (o su archivo no se encuentra).
+4. Implementación: los tramos se recortan en el borde (Liang–Barsky en las coordenadas de la vista, con la posición del CAD de `CadPlacement.Find`); círculos, bloques y dibujo de luminarias entran por su centro; textos, cotas, flechas y directrices de todo el plano se conservan para leer medidas. Lo que queda entero fuera va al informe como «Fuera de la zona elegida». Si el plano no se puede situar sobre un CAD del proyecto, o en la zona no hay nada, se avisa y no se modela.
 
 ## 6. Fase 3. Convivir con lo ya modelado y conectarse
 
