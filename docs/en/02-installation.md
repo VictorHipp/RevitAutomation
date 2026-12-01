@@ -70,45 +70,44 @@ Notes:
 
 ### 2.4 Getting the 12 fitting families
 
-The installer carries whatever fallback fitting families are in `codigo\familias_uniones\`. They are **Autodesk content and are not in the repository**. Without them the installer is still created, but CAD-REV loses its last-resort fallback: in a project with no fitting families loaded, Revit does not create those fittings and the report says so. The list of the 12 files is in [`codigo/familias_uniones/README.md`](../../codigo/familias_uniones/README.md).
+The installer carries whatever fallback fitting families are in `codigo\familias_uniones\`. CAD-REV uses them as a last resort: in a project with no fitting families loaded (for example one created from an architectural template), without them Revit does not create elbows, tees, crosses or transitions, and the report says so. The installer is still created without them. The list of the 12 files is in [`codigo/familias_uniones/README.md`](../../codigo/familias_uniones/README.md).
 
-**Automatic search.** `PREPARAR_PC.cmd` and `CREAR_INSTALADOR.cmd` look for any missing families and copy them to `codigo\familias_uniones\`. They search, in this order:
-1. the folder given with `-Familias <folder>`;
-2. the `REVITAUTOMATION_FAMILIAS` environment variable;
-3. the Revit libraries installed on the PC (`C:\ProgramData\Autodesk\RVT <year>\Libraries`, newest first).
+**Why you have to get them yourself.** They are Autodesk content, so they cannot be published in this repository. Also, **Revit 2023–2027 does not install them**: the family library no longer ships with Revit (`C:\ProgramData\Autodesk\RVT <year>\Libraries` is almost empty), and the «Spain» content pack downloaded from the Autodesk Account does not include them either (checked with 2024, 2025 and 2027: it only has architectural and structural families). Autodesk provides them **from inside Revit**, while you are signed in. Any Revit user can get them that way in a few minutes, once.
 
-If any are still missing, it **warns and creates the installer without them**. For an office, the easiest setup is to keep the 12 `.rfa` files once in a server folder and run:
+#### Option A (recommended). From Revit, all at once
 
-```powershell
-powershell -ExecutionPolicy Bypass -File crear_instalador.ps1 -Familias '<server folder>'
-```
+Do this in the **oldest Revit version** you will use the add-in with: a family saved in Revit 2023 opens in 2023–2027, but one saved in 2027 does not open in earlier versions.
 
-They cannot be downloaded automatically: Autodesk only provides them while you are signed in to your account, or from inside Revit.
-
-If the search does not find them, choose one of these options (in order of preference):
-
-**A. From your own copy (fastest).** Keep a private copy of the `familias_uniones` folder (USB drive, private cloud storage) and copy the 12 `.rfa` files into `codigo\familias_uniones\` after downloading the repository.
-
-**B. Download the Revit content library from your Autodesk Account.** You need a Revit licence.
-
-1. Go to <https://manage.autodesk.com> and sign in.
-2. **Products and Services** (left menu, or your avatar at the top right) → **Revit** → choose the **year** → **Libraries**.
-3. Download the content pack for **Spain** (Spanish / *Español*; the exact name of the pack may vary) and run the downloaded `.exe`.
-4. The content is installed in `C:\ProgramData\Autodesk\RVT <year>\Libraries\` (the `ProgramData` folder is hidden: type the path in the Explorer address bar).
-5. Find the 12 files by name (the Explorer search box works) and copy them into `codigo\familias_uniones\`. Or, in PowerShell from the `codigo` folder:
+1. Open Revit with Internet access and signed in to your Autodesk account.
+2. **File › New › Project** → under *Template file* choose **None** → **OK** → **Metric**. (The project will then only contain the families you load.)
+3. **Insert** tab **› Load Autodesk Family**. Search for and load the 12 families in the [list](../../codigo/familias_uniones/README.md). You can search by part of the name (`M_Codo`, `M_Te`, `M_Cruz`, `M_Transición`) and tick several before clicking **Load**.
+4. **File › Save As › Library › Family**. Under *Family to save* choose **«All families»** and an empty folder (for example `C:\FamiliasUniones`). Revit saves each family as an `.rfa` with its name.
+5. Create the installer pointing at that folder: the script copies the 12 into `codigo\familias_uniones\` and includes them.
 
    ```powershell
-   $lib  = 'C:\ProgramData\Autodesk\RVT 2027\Libraries'          # change the year
-   $dest = '.\familias_uniones'
-   'M_Codo - Genérico','M_Te - Genérica','M_Cruz - Genérica','M_Transición - Genérica',
-   'M_Codo rectangular - Radio 1','M_Te rectangular - Recto','M_Cruz rectangular -  Recta','M_Transición rectangular - Ángulo 2',
-   'M_Codo redondo 1','M_Te redonda - Recto','M_Cruz redonda - Recto','M_Transición redonda - Ángulo' |
-     ForEach-Object { Get-ChildItem $lib -Recurse -Filter "$_.rfa" | Select-Object -First 1 | Copy-Item -Destination $dest -Verbose }
+   .\CREAR_INSTALADOR.cmd -Familias 'C:\FamiliasUniones'
    ```
 
-**C. From inside Revit, one by one (Revit 2021.1 or later).** Open any project → **Insert** tab → **Load Autodesk Family** → search for the family name (e.g. `M_Codo - Genérico`) → **Load**. Then, in the **Project Browser** → *Families*, right-click the family → **Save…** and save it as `.rfa` into `codigo\familias_uniones\` with the exact file name.
+If one does not appear under that exact name in *Load Autodesk Family*, load an equivalent one (option C): the installer will warn about the missing one, but CAD-REV will use whatever is there.
 
-**D. Use equivalent families.** Any elbow, tee, cross and transition families for pipe, rectangular duct and round duct also work. CAD-REV recognises fitting families by the meaning of their name (`Core/FittingNames.cs`) and checks their category and part type when loading them.
+#### Option B. Reuse a copy you already have
+
+Keep the folder from step 4 (USB drive, private cloud or a shared folder in your organisation) and use it on each PC or each time you create the installer:
+
+- with `CREAR_INSTALADOR.cmd -Familias '<folder>'` or `PREPARAR_PC.cmd -Familias '<folder>'`; or
+- once per PC, with the environment variable, so you never have to give it again:
+
+  ```powershell
+  [Environment]::SetEnvironmentVariable('REVITAUTOMATION_FAMILIAS', '<folder>', 'User')
+  ```
+
+`PREPARAR_PC.cmd` and `CREAR_INSTALADOR.cmd` look for any missing families, in this order: the `-Familias` folder, the `REVITAUTOMATION_FAMILIAS` variable and the installed Revit libraries. If any are still missing, they **warn and create the installer without them**.
+
+Do not distribute these families, or an installer that contains them, outside your organisation: they belong to Autodesk.
+
+#### Option C. Equivalent families
+
+Any other elbow, tee, cross and transition families for pipe, rectangular duct and round duct also work, whatever their name. CAD-REV recognises fitting families by the meaning of their name (`Core/FittingNames.cs`) and checks their category and part type when loading them. Put them in `codigo\familias_uniones\` or in a library listed in `%APPDATA%\CadMepRevit\bibliotecas.txt`.
 
 ### 2.5 Creating the installer
 

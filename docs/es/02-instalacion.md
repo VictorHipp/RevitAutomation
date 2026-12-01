@@ -70,45 +70,44 @@ Notas:
 
 ### 2.4 Conseguir las 12 familias de uniones
 
-El instalador lleva las familias de uniones de reserva que haya en `codigo\familias_uniones\`. **Son contenido de Autodesk y no están en el repositorio**. Sin ellas el instalador se crea igualmente, pero CAD-REV pierde la reserva de último recurso: en un proyecto sin familias de uniones cargadas, Revit no crea esas uniones y lo indica en el informe. La lista de los 12 archivos está en [`codigo/familias_uniones/LEEME.md`](../../codigo/familias_uniones/LEEME.md).
+El instalador lleva las familias de uniones de reserva que haya en `codigo\familias_uniones\`. CAD-REV las usa como último recurso: en un proyecto sin familias de uniones cargadas (por ejemplo, uno creado con una plantilla de arquitectura), sin ellas Revit no crea codos, tes, cruces ni transiciones, y el informe lo indica. Sin ellas el instalador se crea igualmente. La lista de los 12 archivos está en [`codigo/familias_uniones/LEEME.md`](../../codigo/familias_uniones/LEEME.md).
 
-**Búsqueda automática.** `PREPARAR_PC.cmd` y `CREAR_INSTALADOR.cmd` buscan las que falten y las copian a `codigo\familias_uniones\`. Buscan, por este orden:
-1. en la carpeta indicada con `-Familias <carpeta>`;
-2. en la variable de entorno `REVITAUTOMATION_FAMILIAS`;
-3. en las bibliotecas de Revit instaladas en el equipo (`C:\ProgramData\Autodesk\RVT <año>\Libraries`, de la más nueva a la más antigua).
+**Por qué hay que conseguirlas a mano.** Son contenido de Autodesk: no se pueden publicar en este repositorio. Además, **Revit 2023–2027 no las instala**: la biblioteca de familias ya no viene con Revit (`C:\ProgramData\Autodesk\RVT <año>\Libraries` queda casi vacía), y el paquete de contenido «España» que se descarga de la cuenta de Autodesk tampoco las trae (comprobado con 2024, 2025 y 2027: solo tiene familias de arquitectura y estructura). Autodesk las da **desde dentro de Revit**, con la sesión de su cuenta iniciada. Cualquier usuario de Revit puede conseguirlas así en unos minutos, una sola vez.
 
-Si aun así falta alguna, **avisa y crea el instalador sin ella**. Para la oficina, lo más cómodo es guardar una vez los 12 `.rfa` en una carpeta del servidor y usar:
+#### Opción A (recomendada). Desde Revit, todas de una vez
 
-```powershell
-powershell -ExecutionPolicy Bypass -File crear_instalador.ps1 -Familias '<carpeta del servidor>'
-```
+Hágalo en la **versión de Revit más antigua** en la que vaya a usar el complemento: una familia guardada en Revit 2023 se abre en 2023–2027, pero una guardada en 2027 no se abre en versiones anteriores.
 
-No se pueden descargar automáticamente: Autodesk solo las da con la sesión de su cuenta iniciada, o desde Revit.
-
-Si la búsqueda no las encuentra, elija una de estas opciones (por orden de preferencia):
-
-**A. Desde su propia copia (lo más rápido).** Guarde una copia privada de la carpeta `familias_uniones` (memoria USB, nube privada) y, después de descargar el repositorio, copie los 12 `.rfa` en `codigo\familias_uniones\`.
-
-**B. Descargar la biblioteca de contenido de Revit desde su cuenta de Autodesk.** Necesita una licencia de Revit.
-
-1. Entre en <https://manage.autodesk.com> e inicie sesión.
-2. **Productos y servicios** (menú de la izquierda, o su avatar arriba a la derecha) → **Revit** → elija el **año** → **Bibliotecas** (*Libraries*).
-3. Descargue el paquete de contenido de **España** (*Spain* / *Español*; el nombre exacto del paquete puede variar) y ejecute el `.exe` descargado.
-4. El contenido se instala en `C:\ProgramData\Autodesk\RVT <año>\Libraries\` (la carpeta `ProgramData` está oculta: escriba la ruta en la barra de direcciones del Explorador).
-5. Busque los 12 archivos por su nombre (el cuadro de búsqueda del Explorador sirve) y cópielos en `codigo\familias_uniones\`. O, en PowerShell desde la carpeta `codigo`:
+1. Abra Revit con Internet y su cuenta de Autodesk iniciada.
+2. **Archivo › Nuevo › Proyecto** → en *Archivo de plantilla* elija **Ninguno** → **Aceptar** → **Métrico**. (Así el proyecto solo tendrá las familias que cargue.)
+3. Pestaña **Insertar › Cargar familia de Autodesk**. Busque y cargue las 12 familias de la [lista](../../codigo/familias_uniones/LEEME.md). Puede buscar por partes (`M_Codo`, `M_Te`, `M_Cruz`, `M_Transición`) y marcar varias antes de pulsar **Cargar**.
+4. **Archivo › Guardar como › Biblioteca › Familia**. En *Familia que guardar* elija **«Todas las familias»** y una carpeta vacía (por ejemplo `C:\FamiliasUniones`). Revit guarda cada familia como `.rfa` con su nombre.
+5. Cree el instalador indicando esa carpeta: el script copia las 12 a `codigo\familias_uniones\` y las incluye.
 
    ```powershell
-   $lib  = 'C:\ProgramData\Autodesk\RVT 2027\Libraries'          # cambie el año
-   $dest = '.\familias_uniones'
-   'M_Codo - Genérico','M_Te - Genérica','M_Cruz - Genérica','M_Transición - Genérica',
-   'M_Codo rectangular - Radio 1','M_Te rectangular - Recto','M_Cruz rectangular -  Recta','M_Transición rectangular - Ángulo 2',
-   'M_Codo redondo 1','M_Te redonda - Recto','M_Cruz redonda - Recto','M_Transición redonda - Ángulo' |
-     ForEach-Object { Get-ChildItem $lib -Recurse -Filter "$_.rfa" | Select-Object -First 1 | Copy-Item -Destination $dest -Verbose }
+   .\CREAR_INSTALADOR.cmd -Familias 'C:\FamiliasUniones'
    ```
 
-**C. Desde Revit, una a una (Revit 2021.1 o posterior).** Abra cualquier proyecto → pestaña **Insertar** → **Cargar familia de Autodesk** → busque el nombre de la familia (p. ej. `M_Codo - Genérico`) → **Cargar**. Después, en el **Navegador de proyectos** → *Familias*, clic derecho sobre la familia → **Guardar…** y guárdela como `.rfa` en `codigo\familias_uniones\` con el nombre exacto.
+Si alguna no aparece con ese nombre exacto en *Cargar familia de Autodesk*, cargue la equivalente (opción C): el instalador avisará de la que falte, pero CAD-REV usará la que haya.
 
-**D. Usar familias equivalentes.** También valen otras familias de codo, te, cruz y transición para tubería, conducto rectangular y conducto redondo. CAD-REV reconoce las familias de unión por el significado de su nombre (`Core/FittingNames.cs`) y comprueba su categoría y su tipo de pieza al cargarlas.
+#### Opción B. Reutilizar una copia ya conseguida
+
+Guarde la carpeta del paso 4 (memoria USB, nube privada o una carpeta compartida de su oficina) y úsela en cada PC o cada vez que cree el instalador:
+
+- con `CREAR_INSTALADOR.cmd -Familias '<carpeta>'` o `PREPARAR_PC.cmd -Familias '<carpeta>'`; o
+- una vez por PC, con la variable de entorno, para no tener que indicarla más:
+
+  ```powershell
+  [Environment]::SetEnvironmentVariable('REVITAUTOMATION_FAMILIAS', '<carpeta>', 'User')
+  ```
+
+`PREPARAR_PC.cmd` y `CREAR_INSTALADOR.cmd` buscan las que falten, por este orden: la carpeta `-Familias`, la variable `REVITAUTOMATION_FAMILIAS` y las bibliotecas de Revit instaladas. Si aun así falta alguna, **avisan y crean el instalador sin ella**.
+
+No reparta esas familias ni un instalador que las lleve fuera de su organización: son de Autodesk.
+
+#### Opción C. Familias equivalentes
+
+También valen otras familias de codo, te, cruz y transición para tubería, conducto rectangular y conducto redondo, con cualquier nombre. CAD-REV reconoce las familias de unión por el significado de su nombre (`Core/FittingNames.cs`) y comprueba su categoría y su tipo de pieza al cargarlas. Póngalas en `codigo\familias_uniones\` o en una biblioteca de `%APPDATA%\CadMepRevit\bibliotecas.txt`.
 
 ### 2.5 Crear el instalador
 

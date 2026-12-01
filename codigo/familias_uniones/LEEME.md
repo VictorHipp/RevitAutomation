@@ -27,13 +27,15 @@ Si falta alguna, `crear_instalador.ps1` la busca y la copia aquí. Busca en la c
 | `M_Cruz redonda - Recto.rfa` | Cruz de conducto redondo |
 | `M_Transición redonda - Ángulo.rfa` | Transición de conducto redondo |
 
-## Cómo descargarlas y dónde
+## Cómo conseguirlas
 
-Instrucciones completas, con un script que las copia solas: [Descarga e instalación § 2.4](../../docs/es/02-instalacion.md#24-conseguir-las-12-familias-de-uniones). En resumen:
+Revit 2023–2027 no las instala, y el paquete de contenido «España» de la cuenta de Autodesk tampoco las trae. Se consiguen **desde Revit**, una sola vez. Instrucciones completas: [Descarga e instalación § 2.4](../../docs/es/02-instalacion.md#24-conseguir-las-12-familias-de-uniones). En resumen:
 
-1. **Desde su copia privada** (USB, nube privada): copie los 12 archivos aquí después del `git clone`.
-2. **Desde su cuenta de Autodesk:** <https://manage.autodesk.com> → **Productos y servicios** → **Revit** → año → **Bibliotecas** → descargue el paquete de **España** y ejecútelo. Se instala en `C:\ProgramData\Autodesk\RVT <año>\Libraries\` (carpeta oculta); copie desde ahí los 12 archivos.
-3. **Desde Revit (2021.1 o posterior):** **Insertar › Cargar familia de Autodesk** → busque el nombre → **Cargar**; después, en el Navegador de proyectos, clic derecho sobre la familia → **Guardar…** como `.rfa` en esta carpeta.
-4. **Familias equivalentes** con otros nombres: CAD-REV reconoce las familias de unión por el significado de su nombre (`Core/FittingNames.cs`) y comprueba su categoría y su tipo de pieza al cargarlas.
+1. En la **versión de Revit más antigua** que vaya a usar: **Archivo › Nuevo › Proyecto** (plantilla **Ninguno**, **Métrico**).
+2. **Insertar › Cargar familia de Autodesk** → busque y cargue las 12.
+3. **Archivo › Guardar como › Biblioteca › Familia** → **«Todas las familias»** → una carpeta vacía.
+4. `CREAR_INSTALADOR.cmd -Familias '<esa carpeta>'` las copia aquí. Para no indicarla más, ponga la carpeta en la variable `REVITAUTOMATION_FAMILIAS`.
+
+También valen **familias equivalentes** con otros nombres: CAD-REV reconoce las familias de unión por el significado de su nombre (`Core/FittingNames.cs`) y comprueba su categoría y su tipo de pieza al cargarlas.
 
 Después, genere el instalador: [Descarga e instalación § 2.5](../../docs/es/02-instalacion.md#25-crear-el-instalador).

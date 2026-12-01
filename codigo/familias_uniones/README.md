@@ -27,13 +27,15 @@ If any are missing, `crear_instalador.ps1` looks for them and copies them here. 
 | `M_Cruz redonda - Recto.rfa` | Round duct cross |
 | `M_Transición redonda - Ángulo.rfa` | Round duct transition |
 
-## Where and how to download them
+## How to get them
 
-Full instructions, including a script that copies them for you: [Download and installation § 2.4](../../docs/en/02-installation.md#24-getting-the-12-fitting-families). In short:
+Revit 2023–2027 does not install them, and the «Spain» content pack from the Autodesk Account does not include them either. You get them **from inside Revit**, once. Full instructions: [Download and installation § 2.4](../../docs/en/02-installation.md#24-getting-the-12-fitting-families). In short:
 
-1. **From your private copy** (USB drive, private cloud): copy the 12 files back here after `git clone`.
-2. **From your Autodesk Account:** <https://manage.autodesk.com> → **Products and Services** → **Revit** → year → **Libraries** → download the **Spain** content pack and run it. It installs into `C:\ProgramData\Autodesk\RVT <year>\Libraries\` (hidden folder); copy the 12 files from there.
-3. **From Revit (2021.1 or later):** **Insert › Load Autodesk Family** → search for the name → **Load**; then in the Project Browser right-click the family → **Save…** as `.rfa` into this folder.
-4. **Equivalent families** with other names also work: CAD-REV recognises fitting families by the meaning of their name (`Core/FittingNames.cs`) and checks their category and part type when loading them.
+1. In the **oldest Revit version** you will use: **File › New › Project** (template **None**, **Metric**).
+2. **Insert › Load Autodesk Family** → search for and load the 12.
+3. **File › Save As › Library › Family** → **«All families»** → an empty folder.
+4. `CREAR_INSTALADOR.cmd -Familias '<that folder>'` copies them here. To avoid giving it again, put the folder in the `REVITAUTOMATION_FAMILIAS` variable.
+
+**Equivalent families** with other names also work: CAD-REV recognises fitting families by the meaning of their name (`Core/FittingNames.cs`) and checks their category and part type when loading them.
 
 Then create the installer: [Download and installation § 2.5](../../docs/en/02-installation.md#25-creating-the-installer).
