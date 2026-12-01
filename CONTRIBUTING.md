@@ -46,7 +46,7 @@ Para problemas de seguridad, sigue [SECURITY.md](SECURITY.md).
 
 ### Reconocimiento
 
-Las personas que colaboran aparecen, con su consentimiento, en «Autores y colaboradores» del [README](README.es.md). Al enviar una contribución aceptas que se publique bajo la [licencia MIT](LICENSE) del proyecto.
+Las personas que colaboran aparecen, con su consentimiento, en «Autores y colaboradores» del [README](README.es.md). El proyecto se publica con la [licencia PolyForm Noncommercial 1.0.0](LICENSE) y su titular puede licenciarlo también comercialmente. Por eso, **antes de enviar una contribución** hay que ceder por escrito al titular los derechos de explotación sobre lo que se aporta: escribe a **victor.hipp@proton.me**.
 
 ---
 
@@ -94,4 +94,4 @@ For security problems, follow [SECURITY.md](SECURITY.md).
 
 ### Credit
 
-Contributors are listed, with their consent, under «Authors and contributors» in the [README](README.md). By submitting a contribution you agree that it is published under the project's [MIT licence](LICENSE).
+Contributors are listed, with their consent, under «Authors and contributors» in the [README](README.md). The project is released under the [PolyForm Noncommercial License 1.0.0](LICENSE) and its copyright holder may also license it commercially. Therefore, **before submitting a contribution** you must assign to the copyright holder, in writing, the exploitation rights to what you contribute: write to **victor.hipp@proton.me**.

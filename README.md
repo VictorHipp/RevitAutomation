@@ -59,7 +59,7 @@ Step by step: [Download and installation](docs/en/02-installation.md). To change
 ```
 RevitAutomation/
 ├── README.md / README.es.md     Front page (English / Spanish)
-├── LICENSE                      MIT licence
+├── LICENSE                      PolyForm Noncommercial 1.0.0 licence
 ├── docs/
 │   ├── en/                      English documentation
 │   └── es/                      Spanish documentation
@@ -88,6 +88,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or a pull reques
 
 ## Licence
 
-Copyright © 2026 Victor Hipp Murcia. Released under the [MIT licence](LICENSE). Third-party components keep their own licences; see [Intellectual property](docs/en/08-intellectual-property.md).
+Copyright © 2026 Victor Hipp Murcia. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE): **noncommercial** use is allowed; any **commercial** use (companies, engineering offices, professional projects) needs a commercial licence — contact: **victor.hipp@proton.me**. Third-party components keep their own licences; see [Intellectual property](docs/en/08-intellectual-property.md).
 
 *Autodesk, Revit, AutoCAD, DWG and DWF are registered trademarks or trademarks of Autodesk, Inc. This project is not affiliated with, endorsed by or sponsored by Autodesk.*

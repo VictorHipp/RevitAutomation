@@ -4,9 +4,17 @@
 
 ## 8.1 Copyright and licence
 
-**Copyright © 2026 Victor Hipp Murcia.** All source code, scripts and documentation in this repository, except the third-party items listed below, are the work of the author and are released under the **MIT licence** ([`LICENSE`](../../LICENSE)).
+**Copyright © 2026 Victor Hipp Murcia.** All source code, scripts and documentation in this repository, except the third-party items listed below, are the work of the author and are released under the **PolyForm Noncommercial License 1.0.0** ([`LICENSE`](../../LICENSE)).
 
-In short, the MIT licence allows anyone to use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, **provided the copyright notice and the licence text are kept** in all copies or substantial portions. The software is provided «as is», without warranty of any kind; the author is not liable for any damage arising from its use. The binding text is the English one in `LICENSE`.
+In short:
+
+- **Noncommercial use is allowed:** anyone may use, copy and modify the software for noncommercial purposes — personal use, study, research, hobby projects and noncommercial organisations (schools, charities, public bodies…) — keeping the copyright notice («Required Notice») and the licence text.
+- **Commercial use is not allowed without a licence:** using it in the work of a company or engineering office (for-profit projects, services or products), selling it or building it into a commercial product requires a **commercial licence** from the copyright holder. Contact: **victor.hipp@proton.me**.
+- The software is provided «as is», without warranty of any kind; the author is not liable for any damage arising from its use.
+
+This summary is informative and not legal advice; the binding text is the one in `LICENSE`.
+
+Until 2026-12-01 the repository was published under the MIT licence. Copies obtained before that change keep the MIT licence they came with; every later version is governed by PolyForm Noncommercial 1.0.0.
 
 The copyright holder and licence are also embedded in the metadata of the compiled DLLs and of the installer (`Directory.Build.props`).
 
@@ -38,6 +46,6 @@ No client drawings, reports or project names are included in this repository. Th
 
 ## 8.6 Contributions
 
-Unless stated otherwise, any contribution submitted to this repository is accepted under the same MIT licence.
+Contributions are only accepted from people who have assigned to the copyright holder, in writing, the exploitation rights to what they contribute, so that the project can also be licensed commercially. Before sending a change, write to **victor.hipp@proton.me**.
 
 Authors and contributors, with what each one did, are listed on the repository front page ([README](../../README.md#authors-and-contributors)). Only people who have given their permission are listed. To appear in GitHub's «Contributors» list, a commit must carry the email of the person's GitHub account; the simplest way is to propose the change with a *pull request* (no write access needed).

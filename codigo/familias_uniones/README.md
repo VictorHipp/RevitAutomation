@@ -6,7 +6,7 @@ The installer copies the `.rfa` files in this folder into the add-in's `Familias
 
 ## Why the files are not in Git
 
-They are families from the **Autodesk Revit content library** (Spanish metric library), so they are Autodesk's property and are not covered by this project's MIT licence. They are excluded by the root `.gitignore` (`codigo/familias_uniones/*.rfa`). See [Intellectual property](../../docs/en/08-intellectual-property.md).
+They are families from the **Autodesk Revit content library** (Spanish metric library), so they are Autodesk's property and are not covered by this project's licence. They are excluded by the root `.gitignore` (`codigo/familias_uniones/*.rfa`). See [Intellectual property](../../docs/en/08-intellectual-property.md).
 
 ## The 12 that `CREAR_INSTALADOR.cmd` looks for
 
