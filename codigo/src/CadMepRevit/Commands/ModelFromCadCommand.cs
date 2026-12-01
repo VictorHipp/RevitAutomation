@@ -20,6 +20,8 @@ public class ModelFromCadCommand : IExternalCommand
     private static string? _lastFolder;
     /// <summary>Por plano (ruta), cómo se colocó la planta la última vez en esta sesión de Revit: alineada y sobre cuál.</summary>
     private static readonly Dictionary<string, (bool Aligned, string? Reference)> _floorMemory = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Lo último elegido en «No hay forjado encima» en esta sesión: a la cota del CAD o a una altura sobre el nivel.</summary>
+    private static (bool AtCad, double HeightMm) _heightMemory = (true, PlanDefaults.HeightAboveLevelMm);
 
     /// <summary>Qué modela este botón (null = todo, como el antiguo «Modelar desde CAD»).</summary>
     protected virtual ModelScope? Scope => null;
@@ -355,6 +357,36 @@ public class ModelFromCadCommand : IExternalCommand
             }
         }
 
+        // ---- Sin forjado encima del nivel no se puede seguir el techo: se preguntan el nivel y la altura (la cota a la que
+        //      está el CAD en Revit, o una altura sobre el nivel). Lo elegido se recuerda en la sesión.
+        double? chosenHeightMm = null;
+        string? heightNote = null;
+        if (NeedsCurveTypes && Scope is not null && Config.PlacementConfig.FollowsCeiling &&
+            doc.GetElement(level.Id) is Level levelElement && CeilingFinder.Create(doc, levelElement).FloorCount == 0)
+        {
+            var cadInstance = (chosenCad != null ? doc.GetElement(chosenCad) : null) as ImportInstance
+                ?? new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>()
+                    .FirstOrDefault(ii => string.Equals(doc.GetElement(ii.GetTypeId())?.Name, Path.GetFileName(path), StringComparison.OrdinalIgnoreCase));
+            double? cadZ = null;
+            try { cadZ = cadInstance?.GetTotalTransform().Origin.Z; } catch { cadZ = null; }
+            var levels = catalog.Levels;
+            double? CadAbove(int i) => cadZ is double z && i >= 0 && i < levels.Count
+                ? Math.Round(UnitUtils.ConvertFromInternalUnits(z - levels[i].ElevationFt, UnitTypeId.Millimeters)) : null;
+            int current = Math.Max(0, levels.ToList().FindIndex(l => l.Id == level.Id));
+            using var hp = new HeightPickerForm(level.Name, levels, current, CadAbove, _heightMemory.AtCad, _heightMemory.HeightMm);
+            if (hp.ShowDialog(owner) != DialogResult.OK) return Result.Cancelled;
+            if (hp.ChosenLevel.Id != level.Id)
+            {
+                level = hp.ChosenLevel;
+                levelChoice = $"Planta: elegida por el usuario en «No hay forjado encima»: '{level.Name}'.";
+            }
+            chosenHeightMm = hp.HeightMm;
+            _heightMemory = (hp.AtCad, hp.AtCad ? _heightMemory.HeightMm : hp.HeightMm);
+            heightNote = $"Sin forjado encima del nivel '{level.Name}': las redes sin cota en el plano van con el eje a {chosenHeightMm:0} mm sobre el nivel " +
+                         (hp.AtCad ? "(a la cota a la que está el CAD en Revit, elegido por el usuario)." : "(altura elegida por el usuario).");
+            extraDecisions.Add(heightNote);
+        }
+
         // ---- Luminarias dibujadas con líneas (sin bloque), como las exportan DIALux, Litestar y similares: se reconocen
         //      y se añaden como bloques equivalentes. Si el archivo trae varias plantas en bloques, solo la del nivel.
         if (Scope is ModelScope.Luminarias)
@@ -437,6 +469,11 @@ public class ModelFromCadCommand : IExternalCommand
                     return Result.Cancelled;
                 }
                 plan = auto.Plan;
+                if (chosenHeightMm is double chosenH)
+                {
+                    ApplyHeight(plan, chosenH);
+                    plan.HeightChosen = true;
+                }
                 if (Scope is ModelScope.Tuberias or ModelScope.Conductos && plan.Network.Segments.Count > 0)
                 {
                     var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)
@@ -659,22 +696,8 @@ public class ModelFromCadCommand : IExternalCommand
         if (equipment > 0) notes.Add($"{equipment} bloques de equipo no se colocan como familia: la sala los modela con su volumen.");
         // Altura propia de la sala: eje a heightMm. Las redes de tubería con altura SUPUESTA (sin cota en el plano) se
         // suben o bajan enteras a esa altura; las que tienen cota o pendiente en el plano la conservan.
-        plan.HeightAboveLevelMm = heightMm;
+        ApplyHeight(plan, heightMm);
         plan.FollowCeiling = false;
-        if (plan.Slopes is { } slopes)
-            foreach (var net in slopes.Networks.Where(n => n.AssumedSuspended))
-            {
-                double shift = heightMm - net.HighestMm;
-                foreach (int i in net.Segments.Where(slopes.Pipes.ContainsKey))
-                {
-                    var sp = slopes.Pipes[i];
-                    slopes.Pipes[i] = sp with
-                    {
-                        Start = new P3(sp.Start.X, sp.Start.Y, sp.Start.Z + shift),
-                        End = new P3(sp.End.X, sp.End.Y, sp.End.Z + shift)
-                    };
-                }
-            }
         // Uniones de los tipos que va a usar el plan (como hace el botón).
         var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)
             ?? plan.SegmentDuctTypes.GetValueOrDefault(s.Index) ?? plan.Layers[s.Layer].TypeId).OfType<ElementId>().ToList();
@@ -715,6 +738,41 @@ public class ModelFromCadCommand : IExternalCommand
     {
         if (types.Count == 0 || types.Any(x => catalog.FittingWarning(x.Name, x.Id) is null)) yield break;
         yield return types[0].Id;
+    }
+
+    /// <summary>
+    /// Pone el eje de las redes sin cota en el plano a <paramref name="heightMm"/> sobre el nivel: tramos y bloques usan esa
+    /// altura y las redes de tubería con altura SUPUESTA se suben o bajan enteras (sus pendientes no cambian). Lo que el
+    /// plano fija (cotas, pendientes con referencia) se conserva.
+    /// </summary>
+    private static void ApplyHeight(BuildPlan plan, double heightMm)
+    {
+        plan.HeightAboveLevelMm = heightMm;
+        if (plan.Slopes is not { } slopes) return;
+        var shifts = new Dictionary<int, double>();
+        foreach (var net in slopes.Networks.Where(n => n.AssumedSuspended))
+        {
+            double shift = heightMm - net.HighestMm;
+            shifts[net.Id] = shift;
+            foreach (int i in net.Segments.Where(slopes.Pipes.ContainsKey))
+            {
+                var sp = slopes.Pipes[i];
+                slopes.Pipes[i] = sp with
+                {
+                    Start = new P3(sp.Start.X, sp.Start.Y, sp.Start.Z + shift),
+                    End = new P3(sp.End.X, sp.End.Y, sp.End.Z + shift)
+                };
+            }
+        }
+        // Bajantes y montantes: su arranque sigue a la red a la que se unen (o a la altura nueva si van sueltas a la
+        // altura supuesta); su otro extremo, en la planta de arriba o de abajo, no cambia.
+        foreach (int i in plan.RisersBySegment.Keys.Where(slopes.Pipes.ContainsKey))
+        {
+            var sp = slopes.Pipes[i];
+            double? shift = shifts.TryGetValue(sp.Network, out var s) ? s
+                : sp.Network == 0 && Math.Abs(sp.Start.Z - PlanDefaults.HeightAboveLevelMm) < 1 ? heightMm - PlanDefaults.HeightAboveLevelMm : null;
+            if (shift is double d) slopes.Pipes[i] = sp with { Start = new P3(sp.Start.X, sp.Start.Y, sp.Start.Z + d) };
+        }
     }
 
 }

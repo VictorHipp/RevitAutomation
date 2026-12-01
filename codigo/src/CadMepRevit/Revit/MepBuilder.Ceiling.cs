@@ -91,7 +91,9 @@ public static partial class MepBuilder
             report.CeilingFallback = candidate.Count;
             if (candidate.Count > 0)
                 report.SlabWarnings.Add($"No hay ningún forjado (suelo) encima de la planta '{level.Name}' en el proyecto ni en los vínculos cargados: " +
-                    $"{candidate.Count} tramos quedan a la altura SUPUESTA de {plan.HeightAboveLevelMm:0} mm. Vincule la estructura o la arquitectura y repita.");
+                    (plan.HeightChosen
+                        ? $"{candidate.Count} tramos quedan a la altura elegida por el usuario ({plan.HeightAboveLevelMm:0} mm sobre el nivel)."
+                        : $"{candidate.Count} tramos quedan a la altura SUPUESTA de {plan.HeightAboveLevelMm:0} mm. Vincule la estructura o la arquitectura y repita."));
             return routes;
         }
 

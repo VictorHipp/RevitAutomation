@@ -70,6 +70,8 @@ public sealed class BuildPlan
     public string LevelName { get; init; } = "";
     public double LevelElevationFt { get; init; }
     public double HeightAboveLevelMm { get; set; }
+    /// <summary>La altura la ha elegido el usuario (sin forjado encima): no es un valor SUPUESTO.</summary>
+    public bool HeightChosen { get; set; }
     /// <summary>Aplicar la regla «sigue el techo» (ver Config/PlacementConfig). Las Salas técnicas la desactivan: usan su altura.</summary>
     public bool FollowCeiling { get; set; } = true;
     public Dictionary<string, LayerPlan> Layers { get; } = new(StringComparer.OrdinalIgnoreCase);

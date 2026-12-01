@@ -167,7 +167,8 @@ public static class ModelReport
             if (report.CeilingWithoutSlab > 0)
                 sb.AppendLine($"  {report.CeilingWithoutSlab} tramos sin forjado encima toman la cota de los tramos con los que se unen.");
             if (report.CeilingFallback > 0)
-                sb.AppendLine($"  {report.CeilingFallback} tramos de redes sin ningún forjado encima quedan a la altura SUPUESTA ({plan.HeightAboveLevelMm:0} mm).");
+                sb.AppendLine($"  {report.CeilingFallback} tramos de redes sin ningún forjado encima quedan a la altura " +
+                              (plan.HeightChosen ? $"elegida por el usuario ({plan.HeightAboveLevelMm:0} mm)." : $"SUPUESTA ({plan.HeightAboveLevelMm:0} mm)."));
             foreach (var note in report.CeilingNotes) sb.AppendLine("  " + note);
             foreach (var (title, items) in new[] { ("Atraviesan el forjado o quedan bajo el suelo", report.CeilingCrossings),
                          ("Por debajo del falso techo (no caben sobre el falso techo; se dejan bajo el forjado)", report.FalseCeilingWarnings) })
