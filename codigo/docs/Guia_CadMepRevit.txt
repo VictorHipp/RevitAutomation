@@ -49,7 +49,10 @@ CÓMO SE USA (botones 1 a 5)
    (opcional; pulse Cancelar si no lo tiene). Sus textos se suman a los del DWG, sin
    duplicar, para leer las medidas escritas. Si el DWF no coincide con el DWG (otro plano
    u otra revisión), no se usa y el informe lo dice. Solo DWF del espacio modelo (no DWFx).
-4. Si el proyecto tiene varios niveles, elija la PLANTA. Es la única pregunta.
+4. Si el proyecto tiene varios niveles, elija la PLANTA.
+   Si el CAD tiene varias plantas dibujadas (apiladas o en fila), elija cuál va en el
+   nivel (se propone la que se llama como él) y si se coloca donde está dibujada o
+   encima de la planta alineada con el edificio. Esquemas y leyendas no se modelan.
 5. Al terminar verá un informe y los elementos creados quedan seleccionados.
    Ctrl+Z lo deshace entero.
 
