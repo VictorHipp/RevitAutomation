@@ -70,6 +70,8 @@ Notes:
 
 ### 2.4 Fittings: Systems template and optional families
 
+> **Recommendation: always create your projects from Revit's «Sistemas» (Systems) template.** It has every fitting CAD-REV needs, and there is nothing to download or install. The rest of this section is only needed if you work with another template.
+
 To create elbows, tees, crosses and transitions, CAD-REV uses Revit fitting families. It looks for them in this order and takes the first it finds:
 
 1. the ones already assigned to the project's pipe, duct, cable tray and conduit types (*routing preferences*);

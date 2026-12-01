@@ -6,7 +6,7 @@ The short end-user guide that ships with the add-in is [`codigo/docs/Guia_CadMep
 
 ## 3.1 Before you start
 
-- Use a Revit **project** created from the «Sistemas» (Systems) or «Mecánica» template: it has pipe, duct, tray and conduit types and their systems. The «Arquitectura» template has no MEP types.
+- **Create the project from Revit's «Sistemas» (Systems) template** (File › New › Project › Sistemas). It is the recommended one: it has pipe, duct, cable tray and conduit types, their systems and all their fittings, with nothing to download. Other templates may lack types or fittings («Fontanería» has no duct fittings; «Arquitectura» or no template has nothing MEP). See [Installation § 2.4](02-installation.md#24-fittings-systems-template-and-optional-families).
 - In the CAD drawing, each network should be on its own layer (`AF`, `ACS`, `SANEAMIENTO`, `P-PIPE`, `M-HVAC-DUCT`, `E-POWR-CNDT`…) and drawn with LINE or POLYLINE in model space. If the drawing was pasted with AutoCAD's «Paste as Block» (everything ends up in an «A$C…» block), it is read the same way: there is no need to explode it.
 - Recommended: link the same DWG in the project (Insert › Link CAD) so the model stays aligned with the architecture.
 

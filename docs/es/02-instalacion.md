@@ -70,6 +70,8 @@ Notas:
 
 ### 2.4 Uniones: plantilla Sistemas y familias opcionales
 
+> **Recomendación: cree siempre los proyectos con la plantilla «Sistemas» de Revit.** Trae todas las uniones que necesita CAD-REV y no hay que descargar ni instalar nada. El resto de este apartado solo hace falta si trabaja con otra plantilla.
+
 Para crear codos, tes, cruces y transiciones, CAD-REV usa familias de unión de Revit. Las busca en este orden y se queda con la primera que encuentra:
 
 1. las que ya tienen asignadas los tipos de tubería, conducto, bandeja y tubo del proyecto (*preferencias de enrutamiento*);

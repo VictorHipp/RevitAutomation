@@ -6,6 +6,8 @@ Add-in for **Autodesk Revit 2023, 2024, 2025, 2026 and 2027** that adds a single
 
 > The user interface, reports and messages of the add-in are in **Spanish**. This documentation is available in English and Spanish.
 
+> **Recommendation: create your projects from Revit's «Sistemas» (Systems) template** (File › New › Project › Sistemas). It ships with Revit and has pipe, duct, cable tray and conduit types with all their fittings, so there is no family to download or install. Other templates may lack fittings ([details](docs/en/02-installation.md#24-fittings-systems-template-and-optional-families)).
+
 ## What it does
 
 | Panel | Pulldown | Buttons |

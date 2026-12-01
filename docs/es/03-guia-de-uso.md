@@ -6,7 +6,7 @@ La guía rápida que se instala con el complemento es [`codigo/docs/Guia_CadMepR
 
 ## 3.1 Antes de empezar
 
-- Use un **proyecto** de Revit creado con la plantilla «Sistemas» o «Mecánica»: trae tipos de tubería, conducto, bandeja y tubo, y sus sistemas. Con «Arquitectura» no hay tipos MEP.
+- **Cree el proyecto con la plantilla «Sistemas» de Revit** (Archivo › Nuevo › Proyecto › Sistemas). Es la recomendada: trae los tipos de tubería, conducto, bandeja y tubo, sus sistemas y todas sus uniones, sin descargar nada. Con otras plantillas pueden faltar tipos o uniones («Fontanería» no trae uniones de conducto; «Arquitectura» o ninguna no trae nada MEP). Ver [Instalación § 2.4](02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales).
 - En el CAD, cada red en su propia capa (`AF`, `ACS`, `SANEAMIENTO`, `P-PIPE`, `M-HVAC-DUCT`, `E-POWR-CNDT`…), dibujada con LÍNEA o POLILÍNEA en el espacio modelo. Si el plano se pegó con «Pegar como bloque» de AutoCAD (todo queda en un bloque «A$C…»), se lee igual: no hace falta descomponerlo.
 - Recomendado: vincule el mismo DWG en el proyecto (Insertar › Vincular CAD) para que el modelo quede alineado con la arquitectura.
 

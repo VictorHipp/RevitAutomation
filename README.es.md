@@ -4,6 +4,8 @@
 
 Complemento para **Autodesk Revit 2023, 2024, 2025, 2026 y 2027** que añade una sola pestaña en la cinta, **«RevitAutomation»**, con herramientas para el diseño de instalaciones (MEP). Su motor principal, **CAD-REV**, convierte un plano CAD (DWG/DXF) en un modelo de Revit: tuberías, conductos, bandejas, piezas de unión, luminarias y dispositivos.
 
+> **Recomendación: cree los proyectos con la plantilla «Sistemas» de Revit** (Archivo › Nuevo › Proyecto › Sistemas). Viene con Revit y trae los tipos de tubería, conducto, bandeja y tubo con todas sus uniones, así que no hay que descargar ni instalar ninguna familia. Con otras plantillas pueden faltar uniones ([detalles](docs/es/02-instalacion.md#24-uniones-plantilla-sistemas-y-familias-opcionales)).
+
 ## Qué hace
 
 | Panel | Desplegable | Botones |

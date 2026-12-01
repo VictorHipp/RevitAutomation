@@ -20,8 +20,11 @@ Cada botón lee el plano entero pero modela SOLO lo suyo. Puede pulsar varios co
 plano (o cada uno con su plano): lo que otro botón ya colocó en el mismo sitio no se repite.
 
 ANTES DE EMPEZAR
-• Use un PROYECTO de Revit creado con la plantilla "Sistemas" (o "Mecánica"): trae tipos
-  de tubería, conducto, bandeja y tubo, y sus sistemas. Con "Arquitectura" no hay tipos MEP.
+• CREE EL PROYECTO CON LA PLANTILLA "SISTEMAS" de Revit (Archivo > Nuevo > Proyecto > Sistemas).
+  Es la recomendada: trae los tipos de tubería, conducto, bandeja y tubo, sus sistemas y TODAS
+  sus uniones (codos, tes, cruces, transiciones). No hace falta descargar ni instalar familias.
+  Con otras plantillas pueden faltar tipos o uniones ("Fontanería" no trae uniones de conducto;
+  "Arquitectura" o ninguna no trae nada MEP).
 • En el CAD, cada red en su propia capa (AF, ACS, SANEAMIENTO, P-PIPE, M-HVAC-DUCT,
   E-POWR-CNDT…), dibujada con LÍNEA o POLILÍNEA en el espacio modelo.
 
