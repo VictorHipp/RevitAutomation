@@ -14,6 +14,14 @@ namespace CadMepRevit.Revit;
 /// </summary>
 public static class FittingSetup
 {
+    /// <summary>Qué hacer cuando un tipo no tiene uniones (informe). La plantilla «Sistemas» de Autodesk viene con Revit
+    /// y trae las de tubería, conducto, bandeja y tubo (comprobado en Revit 2027).</summary>
+    internal const string ComoConseguirUniones =
+        "Cómo resolverlo: cree el proyecto con la plantilla «Sistemas» de Revit (ya trae las uniones de tubería, conducto, " +
+        "bandeja y tubo) o, en este proyecto, use Gestionar > Transferir normas de proyecto desde un proyecto de esa plantilla " +
+        "y marque los tipos de tubería, conducto, bandeja y tubo. También puede cargar la familia con Insertar > Cargar familia " +
+        "o añadir la carpeta de familias de su oficina a %APPDATA%\\CadMepRevit\\bibliotecas.txt, y repetir.";
+
     private sealed record Want(JunctionKind Kind, RoutingPreferenceRuleGroupType Group, string Label, PartType[] Parts, string[] Pipe, string[] Rect, string[] Round);
 
     private static readonly Want[] Wants =
@@ -91,7 +99,7 @@ public static class FittingSetup
             if (symbol is null)
             {
                 log.Add($"Tipo '{mt.Name}': no hay ninguna familia de {label} cargada ni en la biblioteca ({string.Join(", ", names)}). " +
-                        "Esas uniones no se crearán: cárguela con Insertar > Cargar familia y asígnela en Editar tipo.");
+                        "Esas uniones no se crearán. " + ComoConseguirUniones);
                 continue;
             }
             try
@@ -178,8 +186,7 @@ public static class FittingSetup
                 if (symbol is null)
                 {
                     log.Add($"Tipo '{mt.Name}': no hay ninguna familia de {w.Label} cargada ni en la biblioteca ({string.Join(", ", names)}, " +
-                            $"ni otra con '{w.Label}' y su sección en el nombre). Esas uniones no se crearán: cárguela con Insertar > Cargar familia y repita, " +
-                            $"o añada la carpeta de familias de su oficina a %APPDATA%\\CadMepRevit\\bibliotecas.txt.");
+                            $"ni otra con '{w.Label}' y su sección en el nombre). Esas uniones no se crearán. " + ComoConseguirUniones);
                     continue;
                 }
                 try
