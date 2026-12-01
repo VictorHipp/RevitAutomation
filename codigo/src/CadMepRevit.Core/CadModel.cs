@@ -182,6 +182,8 @@ public sealed class CadDrawing
     public HashSet<int> PastedBlocks { get; } = new();
     /// <summary>Entidades que quedan enteras fuera de la zona elegida («Modelar solo una zona», ver DrawingZone).</summary>
     public HashSet<int> OutsideZone { get; } = new();
+    /// <summary>Motivo para el informe de lo que está en <see cref="OutsideZone"/> (zona dibujada, otra planta, esquema…).</summary>
+    public string? OutsideZoneReason { get; set; }
     public List<string> AllLayers { get; } = new();
     public Dictionary<string, int> IgnoredEntityCounts { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Warnings { get; } = new();

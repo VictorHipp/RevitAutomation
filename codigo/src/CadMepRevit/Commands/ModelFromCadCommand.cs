@@ -18,6 +18,8 @@ namespace CadMepRevit.Commands;
 public class ModelFromCadCommand : IExternalCommand
 {
     private static string? _lastFolder;
+    /// <summary>Por plano (ruta), cómo se colocó la planta la última vez en esta sesión de Revit: alineada y sobre cuál.</summary>
+    private static readonly Dictionary<string, (bool Aligned, string? Reference)> _floorMemory = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Qué modela este botón (null = todo, como el antiguo «Modelar desde CAD»).</summary>
     protected virtual ModelScope? Scope => null;
@@ -298,6 +300,61 @@ public class ModelFromCadCommand : IExternalCommand
             levelChoice = $"Planta: lista = niveles de Revit ({catalog.Levels.Count}); elegida por el usuario: '{level.Name}'.";
         }
 
+        // ---- Varias plantas dibujadas en el mismo CAD (apiladas, en fila…) y dibujos aparte (esquemas, leyendas,
+        //      cuadros): se elige la planta del nivel y lo demás no se modela. Ver DrawingFloors.
+        Transform? floorShift = null;
+        string? floorShiftNote = null;
+        {
+            double fk = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
+            var groups = DrawingFloors.Detect(drawing, fk);
+            var floors = groups.Where(g => g.IsFloor).ToList();
+            int otherDrawings = groups.Count(g => !g.IsFloor && g.Segments > 0);
+            const string apart = "Dibujo aparte del plano (esquema, leyenda, cuadro…): no se modela";
+            if (floors.Count >= 2)
+            {
+                _floorMemory.TryGetValue(path, out var mem);
+                var proposed = DrawingFloors.ForLevel(floors, level.Name);
+                var refBefore = mem.Reference is string rn ? floors.FirstOrDefault(f => f.Name == rn) : null;
+                using var pf = new FloorPickerForm(Path.GetFileName(path), level.Name, floors, otherDrawings, proposed, mem.Aligned, refBefore);
+                if (pf.ShowDialog(owner) != DialogResult.OK) return Result.Cancelled;
+                _floorMemory[path] = (pf.Aligned, pf.Reference?.Name);
+                extraDecisions.Add(DrawingFloors.Describe(groups, fk));
+                if (pf.Selected is { } chosenFloor)
+                {
+                    DrawingFloors.Keep(drawing, new[] { chosenFloor }, "En otra planta del plano o en un dibujo aparte (esquema, leyenda…): no se modela");
+                    extraDecisions.Add($"Planta del plano: '{chosenFloor.Name}' en el nivel '{level.Name}' " +
+                                       (ReferenceEquals(proposed, chosenFloor) ? "(propuesta por su nombre)." : "(elegida por el usuario)."));
+                    if (pf.Aligned && pf.Reference is { } reference && !ReferenceEquals(reference, chosenFloor))
+                    {
+                        var off = DrawingFloors.Offset(drawing, chosenFloor, reference, fk);
+                        if (off is null)
+                        {
+                            Messages.Error($"No se puede llevar la planta '{chosenFloor.Name}' encima de '{reference.Name}'.",
+                                "Las dos plantas no tienen ejes de rejilla con las mismas etiquetas ni un marco del mismo tamaño con los que alinearlas. " +
+                                "Elija «Donde está dibujada en el CAD» y mueva el vínculo de este nivel para que esa planta caiga encima del edificio.");
+                            return Result.Cancelled;
+                        }
+                        double ftPerUnit = UnitUtils.ConvertToInternalUnits(fk, UnitTypeId.Millimeters);
+                        floorShift = Transform.CreateTranslation(new XYZ(off.Value.Dx * ftPerUnit, off.Value.Dy * ftPerUnit, 0));
+                        floorShiftNote = $"Colocación: '{chosenFloor.Name}' se lleva encima de '{reference.Name}' (la que está sobre el edificio), " +
+                                         $"alineada {off.Value.How}: desplazamiento {off.Value.Dx * fk / 1000:0.###} m, {off.Value.Dy * fk / 1000:0.###} m.";
+                    }
+                    else extraDecisions.Add("Colocación: donde está dibujada en el CAD (el vínculo ya está movido para esta planta).");
+                }
+                else
+                {
+                    DrawingFloors.Keep(drawing, floors, apart);
+                    extraDecisions.Add("Planta del plano: todas (el usuario ha dicho que son partes de la misma planta).");
+                }
+            }
+            else if (floors.Count == 1 && groups.Count > 1 &&
+                     Math.Min(floors[0].Width, floors[0].Height) * fk >= DrawingFloors.MinPlanSideToDropApartMm)
+            {
+                DrawingFloors.Keep(drawing, floors, apart);
+                extraDecisions.Add(DrawingFloors.Describe(groups, fk));
+            }
+        }
+
         // ---- Luminarias dibujadas con líneas (sin bloque), como las exportan DIALux, Litestar y similares: se reconocen
         //      y se añaden como bloques equivalentes. Si el archivo trae varias plantas en bloques, solo la del nivel.
         if (Scope is ModelScope.Luminarias)
@@ -418,6 +475,16 @@ public class ModelFromCadCommand : IExternalCommand
                     }
                 }
                 preparation.Add(cadNote);
+                if (floorShift != null)
+                {
+                    if (plan.CadToProject != null)
+                    {
+                        plan.CadToProject = plan.CadToProject.Multiply(floorShift);
+                        preparation.Add(floorShiftNote!);
+                    }
+                    else preparation.Add("AVISO: la planta no se ha podido llevar encima de la de referencia porque el plano no se ha podido situar " +
+                                         "sobre el CAD del proyecto; se coloca donde está dibujada.");
+                }
                 preparation.Add($"Tiempos antes de modelar: leer el plano {readClock.Elapsed.TotalSeconds:0.0} s; preparar el proyecto (biblioteca de familias y piezas de unión) " +
                                 $"{prepareS:0.0} s; calcular tramos y uniones {planS:0.0} s; situar sobre el CAD vinculado {stepClock.Elapsed.TotalSeconds:0.0} s.");
 
