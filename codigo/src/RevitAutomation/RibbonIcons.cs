@@ -21,7 +21,8 @@ internal enum RibbonIcon
     TechRoomWaterMeters,
     TechRoomElectrical,
     TechRoomFire,
-    TechRoomPlumbing
+    TechRoomPlumbing,
+    PrepareProject
 }
 
 /// <summary>Iconos vectoriales de la cinta, dibujados en código (sin archivos de imagen).</summary>
@@ -69,6 +70,17 @@ internal static class RibbonIcons
                     Stroke("M 7,21 L 7,16 10,16 10,18.5 7,18.5 M 12,21 L 12,16 14,16 15,17 15,20 14,21 Z M 18,21 L 18,16 20,16 M 18,18.5 L 20,18.5", Media.Brushes.White, 1);
                     Stroke("M 11,26 L 21,26", red, 1.5);
                     break;
+
+                case RibbonIcon.PrepareProject:
+                {
+                    // Portapapeles con una lista y una marca de comprobación: «el proyecto tiene todo lo que necesita».
+                    Fill("M 6,5 L 26,5 26,30 6,30 Z", paper);
+                    Stroke("M 6,5 L 26,5 26,30 6,30 Z", blue, 1.6);
+                    Fill("M 11,2 L 21,2 21,8 11,8 Z", blue);
+                    Stroke("M 10,13 L 18,13 M 10,18 L 16,18 M 10,23 L 14,23", blue, 1.6);
+                    Stroke("M 17,23 L 20,26.5 28,17", green, 3);
+                    break;
+                }
 
                 case RibbonIcon.Cad:
                     Fill("M 3,5 L 29,5 29,27 3,27 Z", paper);

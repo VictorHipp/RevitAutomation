@@ -54,6 +54,20 @@ public sealed class RevitAutomationApplication : IExternalApplication
             catch (Autodesk.Revit.Exceptions.ArgumentException) { /* la pestaña ya existe */ }
             string asm = Assembly.GetExecutingAssembly().Location;
 
+            // 0 · Proyecto: completar el proyecto con lo que le falte de la plantilla «Sistemas» (para todas las herramientas).
+            var projectPanel = application.CreateRibbonPanel(TabName, "Proyecto");
+            var prepare = (PushButton)projectPanel.AddItem(new PushButtonData("RevitAutomation_PrepararProyecto", "Preparar\nproyecto", asm,
+                typeof(Commands.Proyecto.PrepararProyectoCommand).FullName!)
+            {
+                AvailabilityClassName = typeof(Commands.CadRev.CadRevAvailability).FullName!
+            });
+            prepare.ToolTip = "Copia de la plantilla «Sistemas» de Revit lo que le falte al proyecto: tipos y sistemas de tubería, " +
+                              "conducto, bandeja y tubo con sus uniones, accesorios, familias de red, etiquetas, cajetines, plantillas de vista " +
+                              "y aislamientos. No sobrescribe nada de lo que ya tiene el proyecto; un solo Ctrl+Z lo deshace. " +
+                              "Úselo antes de las demás herramientas en proyectos creados con otra plantilla.";
+            prepare.Image = RibbonIcons.Create(RibbonIcon.PrepareProject, 16);
+            prepare.LargeImage = RibbonIcons.Create(RibbonIcon.PrepareProject, 32);
+
             // 1 · CAD-REV: del plano CAD (DWG/DXF) a Revit, un botón por instalación.
             var cadPanel = application.CreateRibbonPanel(TabName, CadRevRibbon.Name);
             var cad = Menu(cadPanel, "RevitAutomation_CadRev", CadRevRibbon.Name,

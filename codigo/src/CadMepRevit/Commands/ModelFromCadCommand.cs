@@ -60,6 +60,22 @@ public class ModelFromCadCommand : IExternalCommand
             Messages.Error("El proyecto no tiene niveles.", "Abra una vista de alzado y cree un nivel (Arquitectura > Nivel). Después repita el comando.");
             return Result.Cancelled;
         }
+        // ---- Proyecto iniciado con otra plantilla: si falta lo que necesita este botón (tipos o uniones), se ofrece
+        //      «Preparar proyecto» (copia de la plantilla Sistemas sin sobrescribir nada). Ver ESPEC_PROYECTOS_INICIADOS.
+        string? prepareNote = null;
+        if (Scope is not null && NeedsCurveTypes)
+        {
+            if (!ProjectPreparer.OfferBefore(doc, Scope, out prepareNote)) return Result.Cancelled;
+            if (prepareNote?.StartsWith("Proyecto preparado", StringComparison.Ordinal) == true)
+            {
+                try { catalog = RevitCatalog.Load(doc); }
+                catch (Exception ex)
+                {
+                    Messages.Error("No se pudieron leer los tipos del proyecto después de prepararlo.", "Vuelva a pulsar el botón.", ex.ToString());
+                    return Result.Failed;
+                }
+            }
+        }
         var neededKinds = Scope is ModelScope sk ? MepKinds.All.Where(k => ModelScopes.Includes(sk, k)).ToList() : MepKinds.All.ToList();
         if (Scope is ModelScope && NeedsCurveTypes && neededKinds.All(k => catalog.Types.GetValueOrDefault(k)?.Count is null or 0))
         {
@@ -75,6 +91,7 @@ public class ModelFromCadCommand : IExternalCommand
             return Result.Cancelled;
         }
         var extraDecisions = new List<string>();
+        if (prepareNote != null) extraDecisions.Add(prepareNote);
         if (Scope is null && catalog.Types[MepKind.Tuberia].Count == 0 && catalog.Types[MepKind.Conducto].Count == 0)
             extraDecisions.Add("El proyecto no tiene tipos de tubería ni de conducto (¿plantilla de Arquitectura?): se continúa sin preguntar " +
                                "y solo se crean muros y bloques. Para tuberías y conductos use la plantilla 'Sistemas' o transfiera los tipos.");
