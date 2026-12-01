@@ -42,6 +42,55 @@ public static class CadPlacement
         return files;
     }
 
+    /// <summary>Un CAD del proyecto (vinculado o importado), para la lista de «¿qué plano modelar?».</summary>
+    /// <param name="Path">Archivo en disco (solo vinculados; un CAD importado no guarda su ruta).</param>
+    /// <param name="Where">Nivel o vista en la que está, para el usuario.</param>
+    public sealed record ProjectCad(ElementId Id, string Name, string? Path, bool Linked, bool FileExists, string Where,
+                                    bool VisibleInActiveView, bool Selected);
+
+    /// <summary>
+    /// Todos los DWG/DXF vinculados o importados en el proyecto, uno por instancia: primero el seleccionado en la vista,
+    /// después los visibles en la vista activa. Si algo no se puede leer se omite.
+    /// </summary>
+    public static List<ProjectCad> ProjectCads(Document doc, View? activeView, ICollection<ElementId> selection)
+    {
+        var list = new List<ProjectCad>();
+        try
+        {
+            var visible = new HashSet<ElementId>();
+            if (activeView != null && !activeView.IsTemplate)
+            {
+                try { foreach (var id in new FilteredElementCollector(doc, activeView.Id).OfClass(typeof(ImportInstance)).ToElementIds()) visible.Add(id); }
+                catch { /* vistas sin colector (tablas, planos): nada visible */ }
+            }
+            foreach (var ii in new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>())
+            {
+                string name = doc.GetElement(ii.GetTypeId())?.Name ?? "";
+                string? path = null;
+                if (ii.IsLinked && ExternalFileUtils.IsExternalFileReference(doc, ii.GetTypeId()))
+                {
+                    try
+                    {
+                        path = ModelPathUtils.ConvertModelPathToUserVisiblePath(
+                            ExternalFileUtils.GetExternalFileReference(doc, ii.GetTypeId()).GetAbsolutePath());
+                    }
+                    catch { path = null; }
+                }
+                string ext = System.IO.Path.GetExtension(path ?? name).ToUpperInvariant();
+                if (ext is not (".DWG" or ".DXF")) continue;
+                string where;
+                if (ii.ViewSpecific && doc.GetElement(ii.OwnerViewId) is View v) where = $"Solo en la vista «{v.Name}»";
+                else if (doc.GetElement(ii.LevelId) is Level lv) where = $"Nivel «{lv.Name}»";
+                else where = "Todas las vistas";
+                list.Add(new ProjectCad(ii.Id, name, path, ii.IsLinked, path != null && File.Exists(path), where,
+                                        visible.Contains(ii.Id), selection.Contains(ii.Id)));
+            }
+        }
+        catch { /* solo es una ayuda: si falla, se elige el archivo como antes */ }
+        return list.OrderByDescending(c => c.Selected).ThenByDescending(c => c.VisibleInActiveView)
+                   .ThenBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
     private static double Ft(double mm) => UnitUtils.ConvertToInternalUnits(mm, UnitTypeId.Millimeters);
     private static double M(double ft) => UnitUtils.ConvertFromInternalUnits(ft, UnitTypeId.Meters);
 
@@ -49,7 +98,8 @@ public static class CadPlacement
     /// Transformación (pies, del DWG leído al proyecto) y explicación para el informe. T = null: coordenadas del DWG.
     /// Present = este mismo archivo está vinculado o importado en el proyecto (aunque no se haya podido usar).
     /// </summary>
-    public static (Transform? T, string Note, bool Present) Find(Document doc, string cadPath, CadDrawing drawing, double unitToMm)
+    public static (Transform? T, string Note, bool Present) Find(Document doc, string cadPath, CadDrawing drawing, double unitToMm,
+        ElementId? preferred = null)
     {
         string file = Path.GetFileName(cadPath);
         var (lines, blocks) = CadRegistration.DrawingPoints(drawing, Ft(unitToMm), Ft(5));
@@ -60,7 +110,9 @@ public static class CadPlacement
         {
             var all = new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>().ToList();
             string NameOf(ImportInstance ii) => doc.GetElement(ii.GetTypeId())?.Name ?? "";
-            var same = all.Where(ii => string.Equals(NameOf(ii), file, StringComparison.OrdinalIgnoreCase)).ToList();
+            // El CAD elegido en la lista va primero (el mismo archivo puede estar vinculado en varias plantas o vistas).
+            var same = all.Where(ii => string.Equals(NameOf(ii), file, StringComparison.OrdinalIgnoreCase))
+                          .OrderByDescending(ii => preferred != null && ii.Id == preferred).ToList();
             present = same.Count > 0;
             if (lines.Count + blocks.Count == 0)
                 return (null, $"Posición: el dibujo carece de puntos con los que situarlo; se usan sus coordenadas. {uncheckedPoints}", present);

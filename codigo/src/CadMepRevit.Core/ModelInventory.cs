@@ -67,6 +67,7 @@ public static class ModelInventory
     public const string ReasonXref = "Referencia externa (XREF) sin cargar: su contenido no está en el archivo";
     public const string ReasonNested = "Entidad dentro de un bloque (se representa con el bloque)";
     public const string ReasonPasted = "Dibujo pegado como bloque (A$C…): no es un elemento; lo que tiene dentro se cuenta entidad a entidad";
+    public const string ReasonOutsideZone = "Fuera de la zona elegida («Modelar solo una zona»)";
     public const string ReasonZero = "Geometría de longitud cero";
     public const string ReasonDiscarded = "Descartada al preparar la red (tramo más corto que la longitud mínima, línea sin pareja en doble línea o resto de una pieza especial)";
 
@@ -87,6 +88,7 @@ public static class ModelInventory
             EntityDisposition Out(bool modeled, string reason) => new(e.Index, e.Type, e.Layer, modeled, reason);
             string type = e.Type.ToUpperInvariant();
             if (type is "TEXT" or "MTEXT" or "ATTRIB" or "ATTDEF") { result.Entities.Add(Out(false, ReasonText)); continue; }
+            if (d.OutsideZone.Contains(e.Index)) { result.Entities.Add(Out(false, ReasonOutsideZone)); continue; }
             if (type == "DIMENSION") { result.Entities.Add(Out(false, ReasonDimension)); continue; }
             if (e.Depth == 0 && input.Fixtures.TryGetValue(e.Index, out var fixture)) { result.Entities.Add(Out(fixture.Modeled, fixture.What)); continue; }
             if (type == "CIRCLE" && input.Circles.TryGetValue(e.Index, out var circle))

@@ -27,6 +27,34 @@ public class ModelFromCadCommand : IExternalCommand
     /// <summary>¿Necesita este botón tipos de tramo (tubería, conducto, bandeja, tubo)?</summary>
     private bool NeedsCurveTypes => Scope is null or ModelScope.Tuberias or ModelScope.Conductos or ModelScope.Bandejas;
 
+    /// <summary>
+    /// Cuadro de abrir archivo: sin CAD en el proyecto, con «Otro archivo…» o si el elegido no está en disco (un CAD
+    /// importado no guarda su ruta). Se abre en el CAD vinculado seleccionado o en la carpeta de los vinculados.
+    /// </summary>
+    private string? AskForFile(System.Windows.Forms.IWin32Window owner, Document doc, UIDocument uidoc, string? wantedName)
+    {
+        var linkedCad = CadPlacement.LinkedCadFiles(doc, uidoc.Selection.GetElementIds());
+        string? suggested = linkedCad.Where(f => f.Selected).Select(f => f.Path).FirstOrDefault() ??
+                            (linkedCad.Count == 1 && wantedName is null ? linkedCad[0].Path : null);
+        // Sin ruta no se llama a GetDirectoryName: en .NET Framework 4.8 (Revit 2023/2024) falla con una cadena vacía.
+        string? linkedFolder = (suggested ?? linkedCad.Select(f => f.Path).FirstOrDefault()) is { Length: > 0 } any
+            ? Path.GetDirectoryName(any) : null;
+        using var dlg = new OpenFileDialog
+        {
+            Title = $"CAD-REV · {Title}: " +
+                    (wantedName != null ? $"busque el archivo de '{wantedName}' (no se encuentra su ruta en el proyecto)" :
+                     suggested != null ? $"elija el plano (DWG o DXF) — vinculado: {Path.GetFileName(suggested)}" :
+                     "elija el plano (DWG o DXF)"),
+            Filter = "Planos CAD (*.dwg;*.dxf)|*.dwg;*.dxf|AutoCAD DWG (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf",
+            CheckFileExists = true,
+            InitialDirectory = linkedFolder ?? _lastFolder ?? "",
+            FileName = wantedName ?? (suggested != null ? Path.GetFileName(suggested) : "")
+        };
+        if (dlg.ShowDialog(owner) != DialogResult.OK) return null;
+        _lastFolder = Path.GetDirectoryName(dlg.FileName);
+        return dlg.FileName;
+    }
+
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
     {
         var uiapp = commandData.Application;
@@ -98,30 +126,48 @@ public class ModelFromCadCommand : IExternalCommand
 
         var owner = new RevitWindow(uiapp.MainWindowHandle);
 
-        // ---- Plano. Si el CAD ya está vinculado (Insertar › Vincular CAD), el cuadro se abre en él: el seleccionado en la
-        //      vista o, si solo hay uno vinculado, ese; con varios, en la carpeta del primero (el usuario elige).
-        string path;
-        var linkedCad = CadPlacement.LinkedCadFiles(doc, uidoc.Selection.GetElementIds());
-        string? suggested = linkedCad.Where(f => f.Selected).Select(f => f.Path).FirstOrDefault() ??
-                            (linkedCad.Count == 1 ? linkedCad[0].Path : null);
-        // Sin ruta no se llama a GetDirectoryName: en .NET Framework 4.8 (Revit 2023/2024) falla con una cadena vacía.
-        string? linkedFolder = (suggested ?? linkedCad.Select(f => f.Path).FirstOrDefault()) is { Length: > 0 } any
-            ? Path.GetDirectoryName(any) : null;
-        using (var dlg = new OpenFileDialog
-               {
-                   Title = $"CAD-REV · {Title}: elija el plano (DWG o DXF)" +
-                           (suggested != null ? $" — vinculado: {Path.GetFileName(suggested)}" :
-                            linkedCad.Count > 1 ? $" — hay {linkedCad.Count} CAD vinculados: elija el que quiere modelar" : ""),
-                   Filter = "Planos CAD (*.dwg;*.dxf)|*.dwg;*.dxf|AutoCAD DWG (*.dwg)|*.dwg|DXF (*.dxf)|*.dxf",
-                   CheckFileExists = true,
-                   InitialDirectory = linkedFolder ?? _lastFolder ?? "",
-                   FileName = suggested != null ? Path.GetFileName(suggested) : ""
-               })
+        // ---- Plano. Si el proyecto tiene CAD vinculados o importados, se elige de la lista (con su nivel o vista y si se
+        //      ve en la vista activa) y, si se quiere, solo una zona. El cuadro de abrir archivo solo sale si no hay
+        //      ninguno, si el usuario pide otro archivo o si el elegido no se encuentra en disco (p. ej. importado).
+        string? path = null;
+        ElementId? chosenCad = null;
+        string? chosenName = null;
+        bool zoneWanted = false;
+        var projectCads = CadPlacement.ProjectCads(doc, uidoc.ActiveView, uidoc.Selection.GetElementIds());
+        if (projectCads.Count > 0)
         {
-            if (dlg.ShowDialog(owner) != DialogResult.OK) return Result.Cancelled;
-            path = dlg.FileName;
-            _lastFolder = Path.GetDirectoryName(path);
+            using var pickCad = new CadPickerForm(Title, projectCads);
+            if (pickCad.ShowDialog(owner) != DialogResult.OK) return Result.Cancelled;
+            zoneWanted = pickCad.Zone;
+            if (pickCad.Selected is { } chosen)
+            {
+                chosenCad = chosen.Id;
+                chosenName = chosen.Name;
+                if (chosen.FileExists) path = chosen.Path;
+            }
         }
+
+        // ---- Zona (opcional): rectángulo en la vista activa, que tiene que ser una planta.
+        (XYZ Min, XYZ Max)? zone = null;
+        if (zoneWanted)
+        {
+            if (uidoc.ActiveView is not ViewPlan)
+            {
+                Messages.Error("Para modelar solo una zona, la vista activa tiene que ser una planta.",
+                    "Abra la planta donde se ve el CAD y vuelva a pulsar el botón; o desmarque «Modelar solo una zona».");
+                return Result.Cancelled;
+            }
+            try
+            {
+                var box = uidoc.Selection.PickBox(Autodesk.Revit.UI.Selection.PickBoxStyle.Crossing,
+                    "CAD-REV: dibuje el rectángulo de la zona que quiere modelar (clic en una esquina y clic en la opuesta). Esc cancela.");
+                zone = (box.Min, box.Max);
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
+        }
+
+        if (path is null) path = AskForFile(owner, doc, uidoc, chosenName);
+        if (path is null) return Result.Cancelled;
 
         // ---- Inventario del plano (capas, bloques, textos, cotas)
         CadDrawing drawing;
@@ -190,6 +236,34 @@ public class ModelFromCadCommand : IExternalCommand
                         string.Join(", ", unknownLayers.Where(x => UserRules.Current.LayerRule(x.Layer) is null).Select(x => $"capa '{x.Layer}'")
                             .Concat(unknownBlocks.Where(x => UserRules.Current.BlockRule(x.Block) is null).Select(x => $"bloque '{x.Block}'")).Take(30)));
             }
+        }
+
+        // ---- Zona: se deja en el dibujo solo lo que cae dentro del rectángulo. Para saber qué cae dentro hace falta la
+        //      posición del plano sobre el CAD del proyecto (la misma que se usa después para modelar encima de él).
+        if (zone is { } z)
+        {
+            double kz = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
+            var (zt, _, _) = CadPlacement.Find(doc, path, drawing, kz, chosenCad);
+            if (zt is null)
+            {
+                Messages.Error("No se ha podido situar el plano sobre el CAD del proyecto, así que no se sabe qué parte cae dentro de la zona.",
+                    "Elija en la lista el CAD vinculado o importado de este mismo archivo (no otra versión del plano) y repita; " +
+                    "o desmarque «Modelar solo una zona» para modelar el plano entero.");
+                return Result.Cancelled;
+            }
+            double ftPerUnit = UnitUtils.ConvertToInternalUnits(kz, UnitTypeId.Millimeters);
+            var crop = DrawingZone.Crop(drawing, (x, y) =>
+            {
+                var p = zt.OfPoint(new XYZ(x * ftPerUnit, y * ftPerUnit, 0));
+                return (p.X, p.Y);
+            }, z.Min.X, z.Min.Y, z.Max.X, z.Max.Y);
+            if (crop.Empty)
+            {
+                Messages.Error("Dentro de la zona dibujada no hay nada del plano que modelar.",
+                    "Dibuje el rectángulo encima de la parte del CAD que quiere modelar, en la planta donde se ve, y repita.");
+                return Result.Cancelled;
+            }
+            extraDecisions.Add(crop.Summary);
         }
 
         // ---- DWF del mismo plano (OPCIONAL, solo donde se usan los rótulos de medida): sus textos se suman a los del
@@ -323,7 +397,7 @@ public class ModelFromCadCommand : IExternalCommand
                 double planS = stepClock.Elapsed.TotalSeconds; stepClock.Restart();
                 // Encima del CAD vinculado de este mismo archivo, si está en el proyecto y encaja con el dibujo.
                 progress.Report("Situando el plano sobre el CAD del proyecto…");
-                var (cadT, cadNote, cadPresent) = CadPlacement.Find(doc, path, drawing, auto.UnitToMm);
+                var (cadT, cadNote, cadPresent) = CadPlacement.Find(doc, path, drawing, auto.UnitToMm, chosenCad);
                 plan.CadToProject = cadT;
                 // Sin el plano en el proyecto: se vincula (en su sitio; o encima del CAD con el que coincide; o centro a
                 // centro si está a más de 10 km del origen) y se vuelve a situar encima de él: lo modelado y el CAD coinciden.
@@ -335,7 +409,7 @@ public class ModelFromCadCommand : IExternalCommand
                     preparation.Add(linkNote);
                     if (linked && cadT is null)
                     {
-                        var (t2, note2, _) = CadPlacement.Find(doc, path, drawing, auto.UnitToMm);
+                        var (t2, note2, _) = CadPlacement.Find(doc, path, drawing, auto.UnitToMm, chosenCad);
                         cadNote = note2;
                         if (t2 != null) plan.CadToProject = t2;
                         else if (far)

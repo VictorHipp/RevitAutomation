@@ -180,6 +180,8 @@ public sealed class CadDrawing
     public HashSet<int> UnloadedXrefs { get; } = new();
     /// <summary>Números de los bloques «pegados como bloque» (A$C…): su contenido se ha leído como si estuviera suelto.</summary>
     public HashSet<int> PastedBlocks { get; } = new();
+    /// <summary>Entidades que quedan enteras fuera de la zona elegida («Modelar solo una zona», ver DrawingZone).</summary>
+    public HashSet<int> OutsideZone { get; } = new();
     public List<string> AllLayers { get; } = new();
     public Dictionary<string, int> IgnoredEntityCounts { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Warnings { get; } = new();
