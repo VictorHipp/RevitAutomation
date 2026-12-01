@@ -10,8 +10,8 @@
     <Company>CadMepRevit</Company>
     <Product>CAD MEP para Revit</Product>
     <!-- Propiedad intelectual: titular y licencia (LICENSE en la raíz del repositorio). Quedan en los metadatos de cada DLL y del instalador. -->
-    <Authors>Victor Hipp Murcia</Authors>
-    <Copyright>Copyright © 2026 Victor Hipp Murcia. Licencia PolyForm Noncommercial 1.0.0; uso comercial con licencia (victor.hipp@proton.me).</Copyright>
+    <Authors>Víctor Hipp Murcia; Santiago Pablo Fragio Moreno; Andrés Calero Panadero</Authors>
+    <Copyright>Copyright © 2026 Víctor Hipp Murcia, Santiago Pablo Fragio Moreno y Andrés Calero Panadero, cotitulares. Licencia PolyForm Noncommercial 1.0.0; uso comercial con licencia de los cotitulares (victor.hipp@proton.me).</Copyright>
   </PropertyGroup>
   <!-- Revit 2023 y 2024 (.NET Framework 4.8): el C# moderno necesita tipos de apoyo (PolySharp los genera en compilación)
        y algunas bibliotecas que .NET 8 trae de serie. -->

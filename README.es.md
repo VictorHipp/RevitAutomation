@@ -74,9 +74,9 @@ RevitAutomation/
 
 | Persona | Aportación |
 |---|---|
-| [@VictorHipp](https://github.com/VictorHipp) | Autor del proyecto: el motor **CAD-REV** y sus cinco botones (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), la pestaña única y el instalador |
-| [@flexystock](https://github.com/flexystock) (Luis) | Mejoras de CAD-REV: codos de más de 90°, te de bajante, diagnóstico de codos en el informe, reducciones de conductos, cambio de medida por rótulo en bandejas y tubos eléctricos, luminarias en bloques |
-| [@raiyacky](https://github.com/raiyacky) | Herramientas de RevitAutomation: Etiquetado, Planos, Exportar PDF/CAD, Región de sectorización, Salas técnicas y Fontanería (Patinillo, Aislamiento RITE, Llaves de local húmedo) |
+| Víctor Hipp Murcia ([@VictorHipp](https://github.com/VictorHipp)) | Autor principal y cotitular: el motor **CAD-REV** y sus cinco botones (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), la pestaña única y el instalador |
+| Santiago Pablo Fragio Moreno ([@flexystock](https://github.com/flexystock)) | Coautor y cotitular. Mejoras de CAD-REV: codos de más de 90°, te de bajante, diagnóstico de codos en el informe, reducciones de conductos, cambio de medida por rótulo en bandejas y tubos eléctricos, luminarias en bloques |
+| Andrés Calero Panadero ([@raiyacky](https://github.com/raiyacky)) | Coautor y cotitular. Herramientas de RevitAutomation: Etiquetado, Planos, Exportar PDF/CAD, Región de sectorización, Salas técnicas y Fontanería (Patinillo, Aislamiento RITE, Llaves de local húmedo) |
 
 Vea también [Contribuciones](docs/es/08-propiedad-intelectual.md#86-contribuciones).
 
@@ -86,6 +86,6 @@ Lee [CONTRIBUTING.md](CONTRIBUTING.md) antes de abrir una issue o una pull reque
 
 ## Licencia
 
-Copyright © 2026 Victor Hipp Murcia. Publicado con la [licencia PolyForm Noncommercial 1.0.0](LICENSE): uso **no comercial** permitido; para cualquier **uso comercial** (empresas, oficinas técnicas, proyectos profesionales) hace falta una licencia comercial — contacto: **victor.hipp@proton.me**. Los componentes de terceros conservan sus propias licencias; vea [Propiedad intelectual](docs/es/08-propiedad-intelectual.md).
+Copyright © 2026 Víctor Hipp Murcia, Santiago Pablo Fragio Moreno y Andrés Calero Panadero, cotitulares. Publicado con la [licencia PolyForm Noncommercial 1.0.0](LICENSE): uso **no comercial** permitido; para cualquier **uso comercial** (empresas, oficinas técnicas, proyectos profesionales) hace falta una licencia comercial de los cotitulares — contacto: **victor.hipp@proton.me**. Los componentes de terceros conservan sus propias licencias; vea [Propiedad intelectual](docs/es/08-propiedad-intelectual.md).
 
 *Autodesk, Revit, AutoCAD, DWG y DWF son marcas registradas o marcas comerciales de Autodesk, Inc. Este proyecto no está afiliado, respaldado ni patrocinado por Autodesk.*

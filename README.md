@@ -76,9 +76,9 @@ RevitAutomation/
 
 | Person | Contribution |
 |---|---|
-| [@VictorHipp](https://github.com/VictorHipp) | Project author: the **CAD-REV** engine and its five buttons (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), the single tab and the installer |
-| [@flexystock](https://github.com/flexystock) (Luis) | CAD-REV improvements: bends over 90°, riser tees, elbow diagnostics in the report, duct reductions, size changes from labels in cable trays and conduits, lighting fixtures inside blocks |
-| [@raiyacky](https://github.com/raiyacky) | RevitAutomation tools: Tagging, Sheets, PDF/CAD export, Fire-sector regions, Plant rooms and Plumbing (riser shaft, RITE insulation, wet-room valves) |
+| Víctor Hipp Murcia ([@VictorHipp](https://github.com/VictorHipp)) | Lead author and co-owner: the **CAD-REV** engine and its five buttons (Tuberías, Conductos, Bandejas, Luminarias, Equipos y PCI), the single tab and the installer |
+| Santiago Pablo Fragio Moreno ([@flexystock](https://github.com/flexystock)) | Co-author and co-owner. CAD-REV improvements: bends over 90°, riser tees, elbow diagnostics in the report, duct reductions, size changes from labels in cable trays and conduits, lighting fixtures inside blocks |
+| Andrés Calero Panadero ([@raiyacky](https://github.com/raiyacky)) | Co-author and co-owner. RevitAutomation tools: Tagging, Sheets, PDF/CAD export, Fire-sector regions, Plant rooms and Plumbing (riser shaft, RITE insulation, wet-room valves) |
 
 See also [Contributions](docs/en/08-intellectual-property.md#86-contributions).
 
@@ -88,6 +88,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or a pull reques
 
 ## Licence
 
-Copyright © 2026 Victor Hipp Murcia. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE): **noncommercial** use is allowed; any **commercial** use (companies, engineering offices, professional projects) needs a commercial licence — contact: **victor.hipp@proton.me**. Third-party components keep their own licences; see [Intellectual property](docs/en/08-intellectual-property.md).
+Copyright © 2026 Víctor Hipp Murcia, Santiago Pablo Fragio Moreno and Andrés Calero Panadero, co-owners. Released under the [PolyForm Noncommercial License 1.0.0](LICENSE): **noncommercial** use is allowed; any **commercial** use (companies, engineering offices, professional projects) needs a commercial licence from the co-owners — contact: **victor.hipp@proton.me**. Third-party components keep their own licences; see [Intellectual property](docs/en/08-intellectual-property.md).
 
 *Autodesk, Revit, AutoCAD, DWG and DWF are registered trademarks or trademarks of Autodesk, Inc. This project is not affiliated with, endorsed by or sponsored by Autodesk.*

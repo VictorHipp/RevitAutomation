@@ -4,19 +4,19 @@
 
 ## 8.1 Derechos de autor y licencia
 
-**Copyright © 2026 Victor Hipp Murcia.** Todo el código fuente, los scripts y la documentación de este repositorio, salvo los elementos de terceros indicados más abajo, son obra del autor y se publican con la **licencia PolyForm Noncommercial 1.0.0** ([`LICENSE`](../../LICENSE)).
+**Copyright © 2026 Víctor Hipp Murcia, Santiago Pablo Fragio Moreno y Andrés Calero Panadero, cotitulares.** Todo el código fuente, los scripts y la documentación de este repositorio, salvo los elementos de terceros indicados más abajo, son obra del autor principal, Víctor Hipp Murcia, y de los coautores Santiago Pablo Fragio Moreno y Andrés Calero Panadero, que son cotitulares de los derechos, y se publican con la **licencia PolyForm Noncommercial 1.0.0** ([`LICENSE`](../../LICENSE)).
 
 En resumen:
 
 - **Uso no comercial permitido:** cualquiera puede usar, copiar y modificar el software para fines no comerciales: uso personal, estudio, investigación, aficiones y organizaciones sin ánimo de lucro (centros educativos, entidades benéficas, administraciones públicas…), conservando el aviso de copyright («Required Notice») y el texto de la licencia.
-- **Uso comercial no permitido sin licencia:** usarlo en el trabajo de una empresa u oficina técnica (proyectos, servicios o productos con ánimo de lucro), venderlo o integrarlo en un producto comercial requiere una **licencia comercial** del titular. Contacto: **victor.hipp@proton.me**.
-- El software se ofrece «tal cual», sin garantía de ningún tipo; el autor no responde de los daños derivados de su uso.
+- **Uso comercial no permitido sin licencia:** usarlo en el trabajo de una empresa u oficina técnica (proyectos, servicios o productos con ánimo de lucro), venderlo o integrarlo en un producto comercial requiere una **licencia comercial** de los cotitulares. Contacto: **victor.hipp@proton.me**.
+- El software se ofrece «tal cual», sin garantía de ningún tipo; los autores no responden de los daños derivados de su uso.
 
 Hasta el 01-12-2026 el repositorio se publicaba con la licencia MIT. Las versiones descargadas antes de ese cambio conservan la licencia MIT con la que se obtuvieron; todas las posteriores se rigen por PolyForm Noncommercial 1.0.0.
 
 > Este resumen es informativo y no es asesoramiento legal. El texto con validez legal es el original en inglés del archivo `LICENSE`.
 
-El titular de los derechos y la licencia figuran también en los metadatos de las DLL compiladas y del instalador (`Directory.Build.props`).
+Los cotitulares de los derechos y la licencia figuran también en los metadatos de las DLL compiladas y del instalador (`Directory.Build.props`).
 
 ## 8.2 Componentes de terceros
 
@@ -46,6 +46,6 @@ El repositorio no contiene planos, informes ni nombres de proyectos de clientes.
 
 ## 8.6 Contribuciones
 
-Solo se aceptan contribuciones de personas que hayan cedido por escrito al titular los derechos de explotación sobre lo que aportan, para que el proyecto pueda licenciarse también comercialmente. Antes de enviar un cambio, escriba a **victor.hipp@proton.me**.
+Solo se aceptan contribuciones de personas que hayan cedido por escrito a los cotitulares los derechos de explotación sobre lo que aportan, para que el proyecto pueda licenciarse también comercialmente. Antes de enviar un cambio, escriba a **victor.hipp@proton.me**.
 
 Los autores y colaboradores, con lo que aportó cada uno, están en la portada del repositorio ([README](../../README.es.md#autores-y-colaboradores)). Solo aparecen quienes han dado su permiso. Para que una persona salga en la lista «Contributors» de GitHub, el commit debe llevar el correo de su cuenta de GitHub; lo más sencillo es que proponga su cambio con un *pull request* (no necesita permiso de escritura).
