@@ -132,11 +132,13 @@ if ($SinFamilias) {
     . (Join-Path $root 'buscar_familias.ps1')
     $faltan = @(Find-FamiliasUniones $carpetaFamilias $Familias)
     if ($faltan.Count -gt 0) {
-        $avisoFamilias = "Faltan $($faltan.Count) de las 12 familias de uniones; el instalador se crea sin ellas:`n    " +
+        $otras = @(Get-ChildItem -LiteralPath $carpetaFamilias -Filter *.rfa -File -ErrorAction SilentlyContinue).Count
+        $avisoFamilias = "Faltan $($faltan.Count) de las 12 familias de uniones de reserva (opcionales); el instalador se crea sin ellas:`n    " +
             (($faltan | ForEach-Object { "$_.rfa" }) -join "`n    ") +
-            "`n  Sin ellas, CAD-REV usa las familias de uniones del proyecto o de las bibliotecas de la oficina; si no hay" +
-            "`n  ninguna, Revit no crea esas uniones y lo indica en el informe." +
-            "`n  Cómo corregirlo: copie los .rfa en codigo\familias_uniones (o indique su carpeta con -Familias <carpeta> o la" +
+            "`n  No hace falta corregirlo si los proyectos se crean con la plantilla «Sistemas» de Revit: ya trae las uniones" +
+            "`n  de tubería, conducto, bandeja y tubo, y CAD-REV usa esas. Las de reserva solo sirven para proyectos sin uniones." +
+            $(if ($otras -gt 0) { "`n  Se incluyen los $otras .rfa que hay en codigo\familias_uniones." } else { '' }) +
+            "`n  Si las quiere: copie los .rfa en codigo\familias_uniones (o indique su carpeta con -Familias <carpeta> o la" +
             "`n  variable REVITAUTOMATION_FAMILIAS) y vuelva a crear el instalador. Ver docs\es\02-instalacion.md, apartado 2.4."
     }
 }

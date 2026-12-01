@@ -351,7 +351,7 @@ if ($siguenFaltando.Count) {
 $faltanFamilias = @()
 if (-not $SoloDotnet) {
     Write-Host ''
-    Write-Host 'Familias de uniones de reserva (12 .rfa de la biblioteca de Autodesk; no están en el repositorio):'
+    Write-Host 'Familias de uniones de reserva (opcionales; 12 .rfa de la biblioteca de Autodesk, no están en el repositorio):'
     $codigo = Split-Path -Parent $script
     . (Join-Path $codigo 'buscar_familias.ps1')
     $faltanFamilias = @(Find-FamiliasUniones (Join-Path $codigo 'familias_uniones') $Familias)
@@ -359,16 +359,16 @@ if (-not $SoloDotnet) {
         Write-Host '  [OK]    Las 12 están en codigo\familias_uniones.' -ForegroundColor Green
     } else {
         Write-Host ("  [AVISO] Faltan {0} de 12: {1}." -f $faltanFamilias.Count, (($faltanFamilias | ForEach-Object { "$_.rfa" }) -join ', ')) -ForegroundColor Yellow
-        Write-Host '          Cópielas en codigo\familias_uniones, o vuelva a ejecutar PREPARAR_PC.cmd -Familias <carpeta> (p. ej. del servidor),' -ForegroundColor Yellow
-        Write-Host '          o instale la biblioteca de contenido de Revit (España). Ver docs\es\02-instalacion.md, apartado 2.4.' -ForegroundColor Yellow
-        Write-Host '          Sin ellas el instalador se crea igual; CAD-REV usará las uniones del proyecto o de la oficina.' -ForegroundColor Yellow
+        Write-Host '          No hace falta hacer nada si crea los proyectos con la plantilla «Sistemas» de Revit: ya trae las uniones' -ForegroundColor Yellow
+        Write-Host '          de tubería, conducto, bandeja y tubo, y CAD-REV usa esas. Las de reserva solo sirven para proyectos sin uniones.' -ForegroundColor Yellow
+        Write-Host '          Si las quiere: cópielas en codigo\familias_uniones o use PREPARAR_PC.cmd -Familias <carpeta>.' -ForegroundColor Yellow
+        Write-Host '          Ver docs\es\02-instalacion.md, apartado 2.4. Sin ellas el instalador se crea igual.' -ForegroundColor Yellow
     }
 }
 
 Write-Host ''
 Write-Host 'TODO LISTO.' -ForegroundColor Green
 if (-not $SoloDotnet) {
-    if ($faltanFamilias.Count -gt 0) { Write-Host 'Siguiente paso: ponga las familias de uniones que faltan (paso 2.4) y haga doble clic en CREAR_INSTALADOR.cmd (paso 2.5).' }
-    else { Write-Host 'Siguiente paso: haga doble clic en CREAR_INSTALADOR.cmd (paso 2.5).' }
+    Write-Host 'Siguiente paso: haga doble clic en CREAR_INSTALADOR.cmd (paso 2.5).'
 }
 exit 0
