@@ -83,11 +83,30 @@ public static class SlopeAnnotations
                     if (left && right) result.Add(new CadArrow(shaft.Layer, pair.Tail, pair.Tip, "trazo y punta geométrica"));
                 }
         }
+        // Flechas repetidas (misma capa, punta a menos de ArrowJoinMm y paralelas): se queda la más larga. Cada flecha solo
+        // se compara con las ya aceptadas que tienen la punta en su casilla o en las vecinas (antes, con todas: con
+        // decenas de miles de líneas cortas eran miles de millones de comparaciones y minutos de cálculo).
         var unique = new List<CadArrow>();
+        double joinCell = SlopeRules.ArrowJoinMm / k;
+        double parallelCos = Math.Cos(SlopeRules.ParallelAngleDeg * Math.PI / 180);
+        var accepted = new Dictionary<(long, long), List<CadArrow>>();
+        (long, long) TipKey(P3 p) => ((long)Math.Floor(p.X / joinCell), (long)Math.Floor(p.Y / joinCell));
         foreach (var a in result.OrderByDescending(a => a.Tail.DistanceTo(a.Tip)))
-            if (!unique.Any(b => b.Layer.Equals(a.Layer, StringComparison.OrdinalIgnoreCase) &&
-                b.Tip.DistanceTo(a.Tip) * k <= SlopeRules.ArrowJoinMm &&
-                (b.Tip - b.Tail).Normalized().Dot((a.Tip - a.Tail).Normalized()) > Math.Cos(SlopeRules.ParallelAngleDeg * Math.PI / 180))) unique.Add(a);
+        {
+            var (ax, ay) = TipKey(a.Tip);
+            var dirA = (a.Tip - a.Tail).Normalized();
+            bool duplicate = false;
+            for (long dx = -1; dx <= 1 && !duplicate; dx++)
+                for (long dy = -1; dy <= 1 && !duplicate; dy++)
+                    if (accepted.TryGetValue((ax + dx, ay + dy), out var near))
+                        duplicate = near.Any(b => b.Layer.Equals(a.Layer, StringComparison.OrdinalIgnoreCase) &&
+                            b.Tip.DistanceTo(a.Tip) * k <= SlopeRules.ArrowJoinMm &&
+                            (b.Tip - b.Tail).Normalized().Dot(dirA) > parallelCos);
+            if (duplicate) continue;
+            unique.Add(a);
+            if (!accepted.TryGetValue((ax, ay), out var cellList)) accepted[(ax, ay)] = cellList = new List<CadArrow>();
+            cellList.Add(a);
+        }
         return unique;
     }
 
@@ -98,7 +117,8 @@ public static class SlopeAnnotations
         if (pipes.Count == 0) return result;
         P3 Map(P3 p) => new P3(p.X * k + offset.X, p.Y * k + offset.Y, 0);
         var layers = pipes.Select(p => p.Layer).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var arrows = FindArrows(drawing, k);
+        // Las flechas solo sirven para los rótulos de pendiente (% o ‰): sin ninguno no se buscan.
+        var arrows = drawing.Texts.Any(t => ParseRatio(t.Value) != null) ? FindArrows(drawing, k) : new List<CadArrow>();
         var targets = pipes.Select(p => new SizeTarget { Id = p.Index.ToString(CultureInfo.InvariantCulture), Layer = p.Layer,
             Start = p.Start, End = p.End, Shape = SizeShape.Redonda }).ToList();
         var runs = SizeAnnotations.Runs(targets, toleranceMm, out _);
