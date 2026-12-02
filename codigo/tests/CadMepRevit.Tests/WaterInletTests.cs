@@ -132,6 +132,27 @@ public static class WaterInletTests
         check(lifted > 0 && Math.Abs(HotZ() - hot0 - WaterInlets.HotAboveColdMm) < 1e-6 && Math.Abs(ColdZ() - cold0) < 1e-6,
             $"La red de agua caliente sube {WaterInlets.HotAboveColdMm:0} mm y la fría se queda: ya no se solapan ({lifted} tramos subidos)");
 
+        // Escalones de pocos centímetros (como los del CAD junto a una bomba de calor): la Z se endereza, la U no.
+        CadSegment Seg(double x1, double y1, double x2, double y2) => new() { Layer = "FONTANERIA_ACS", Start = new P3(x1, y1, 0), End = new P3(x2, y2, 0) };
+        var jogSettings = new NetworkBuilder.Settings { UnitToMm = 1, MaxJogMm = PlanDefaults.MaxPipeJogMm };
+        // Bajante larga en x=0, escalón de 52 mm a x=52, trocito de 48 mm y codo hacia la derecha (como en el plano real).
+        var zNet = NetworkBuilder.Build(new[] { Seg(0, 1100, 0, 48), Seg(0, 48, 52, 48), Seg(52, 48, 52, 0), Seg(52, 0, 280, 0) }, jogSettings);
+        var vertical = zNet.Segments.FirstOrDefault(x => Math.Abs(x.Start.X - x.End.X) < 1e-6);
+        var horizontal = zNet.Segments.FirstOrDefault(x => Math.Abs(x.Start.Y - x.End.Y) < 1e-6);
+        check(zNet.JogsStraightened.Count == 1 && zNet.Segments.Count == 2 && vertical != null && Math.Abs(vertical.Start.X) < 1e-6 &&
+              Math.Min(vertical.Start.Y, vertical.End.Y) < 1e-6 && horizontal != null && Math.Min(horizontal.Start.X, horizontal.End.X) < 1e-6 &&
+              zNet.Junctions.Count(j => j.Kind == JunctionKind.Codo) == 1,
+            $"Escalón en Z de 52 mm: se quita y queda una sola esquina con codo (el trocito se alinea; {zNet.Segments.Count} tramos, {zNet.JogsStraightened.Count} enderezado)");
+        var uNet = NetworkBuilder.Build(new[] { Seg(0, 0, 1000, 0), Seg(1000, 0, 1000, 70), Seg(1000, 70, 0, 70) }, jogSettings);
+        check(uNet.JogsStraightened.Count == 0 && uNet.ShortLinksRemoved.Count == 1 && uNet.Segments.Count == 2 && uNet.Junctions.Count == 0,
+            "Dos tuberías a 70 mm unidas por un trocito (U pequeña): no se endereza; el trocito se quita y quedan sin unir (no caben dos codos)");
+        // Como junto a la bomba de calor: dos bajantes a 52 mm que acaban en la misma tubería principal (dos tes a 52 mm).
+        var twin = NetworkBuilder.Build(new[] { Seg(-1000, 1000, 1000, 1000), Seg(0, 1000, 0, 0), Seg(52, 1000, 52, 0) }, jogSettings);
+        check(twin.ShortLinksRemoved.Count == 1 && twin.Junctions.All(j => j.Kind != JunctionKind.Te || twin.Junctions.Count(x => x.Kind == JunctionKind.Te) == 1),
+            $"Dos tes a 52 mm en la misma tubería: el trocito de 52 mm entre ellas se quita y no quedan dos piezas pegadas ({twin.ShortLinksRemoved.Count} quitado)");
+        var offNet = NetworkBuilder.Build(new[] { Seg(0, 0, 0, 1000), Seg(0, 0, 60, 0), Seg(60, 0, 60, -1000) }, new NetworkBuilder.Settings { UnitToMm = 1 });
+        check(offNet.JogsStraightened.Count == 0, "Sin activar (botones que no son Tuberías) no se endereza nada");
+
         // Un aparato con tomas pero sin tubería cerca: no se inventa la bajada, se avisa.
         var lone = new CadDrawing();
         lone.SanitaryFixtures.Add(d.SanitaryFixtures.First(f => WaterInlets.KindOf(f.Name) == SanitaryKind.Lavabo) with { Lines = d.SanitaryFixtures.First(f => WaterInlets.KindOf(f.Name) == SanitaryKind.Lavabo).Lines });

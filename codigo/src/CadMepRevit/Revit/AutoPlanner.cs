@@ -307,6 +307,8 @@ public static class AutoPlanner
         {
             UnitToMm = k, ToleranceMm = tol, MinLengthMm = PlanDefaults.MinLengthMm,
             FlattenZ = !PlanDefaults.UseCadZ, OffsetMm = translation,
+            // Tuberías: escalones de pocos centímetros en el CAD (sin sitio para un codo) se enderezan.
+            MaxJogMm = scope == ModelScope.Tuberias ? PlanDefaults.MaxPipeJogMm : 0,
             TransitionHints = LayerPlanning.TransitionHints(drawing),
             ThicknessLayers = plan.Layers.Values.Where(lp => lp.Kind == MepKind.Muro).Select(lp => lp.Layer).ToList(),
             GapLayers = scope is ModelScope.Tuberias or ModelScope.Conductos or ModelScope.Bandejas
@@ -321,6 +323,17 @@ public static class AutoPlanner
         });
         // Los muros no llevan piezas de unión: Revit los une solo en sus extremos.
         plan.Network.Junctions.RemoveAll(j => plan.Layers.TryGetValue(j.Layer, out var jl) && jl.Kind == MepKind.Muro);
+        if (plan.Network.ShortLinksRemoved.Count > 0)
+            plan.Warnings.Add($"Uniones imposibles sin unir: {plan.Network.ShortLinksRemoved.Count} trocitos de tubería de " +
+                $"{plan.Network.ShortLinksRemoved.Min(j => j.OffsetMm):0}–{plan.Network.ShortLinksRemoved.Max(j => j.OffsetMm):0} mm (hasta {PlanDefaults.MaxPipeJogMm:0} mm) unían dos " +
+                "tuberías dibujadas a pocos centímetros (dos codos o dos tes pegados, donde no cabe ninguna pieza): se han quitado y esas tuberías " +
+                "quedan sin unir ahí; revíselo en: " + string.Join("; ", plan.Network.ShortLinksRemoved.Take(10).Select(j => j.At.ToString())) +
+                (plan.Network.ShortLinksRemoved.Count > 10 ? "; …" : "") + ".");
+        if (plan.Network.JogsStraightened.Count > 0)
+            plan.Warnings.Add($"Escalones de tubería enderezados: {plan.Network.JogsStraightened.Count} quiebros de " +
+                $"{plan.Network.JogsStraightened.Min(j => j.OffsetMm):0}–{plan.Network.JogsStraightened.Max(j => j.OffsetMm):0} mm (hasta {PlanDefaults.MaxPipeJogMm:0} mm), " +
+                "donde no cabe ningún codo: el tramo más corto se ha alineado con el otro (se mueve en planta esa distancia). Revíselos en: " +
+                string.Join("; ", plan.Network.JogsStraightened.Take(10).Select(j => j.At.ToString())) + (plan.Network.JogsStraightened.Count > 10 ? "; …" : "") + ".");
         // Lo que se ha limpiado del dibujo para que las uniones salgan: se dice, porque cambia lo que se modela.
         int bodies = plan.Outlines.Values.Sum(o => o.FittingBodies);
         if (bodies + plan.Network.CoaxialResolved + plan.Network.StubsAbsorbed > 0)

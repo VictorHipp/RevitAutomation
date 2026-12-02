@@ -53,44 +53,72 @@ public static partial class MepBuilder
                 report.DropNotes.Add($"{what}: la tubería ya está a la altura de la toma; no hace falta bajada.");
                 continue;
             }
-            using var st = new SubTransaction(doc);
-            st.Start();
-            try
+            // Intentos: el punto previsto; si la te no cabe (otra pieza muy cerca), 120 y 240 mm a cada lado sobre la misma
+            // tubería; y, si la tubería acaba cerca y libre, en su extremo con un codo.
+            var axisLine = AxisOf(pipe);
+            var along = (axisLine.GetEndPoint(1) - axisLine.GetEndPoint(0)).Normalize();
+            var attempts = new List<(XYZ Top, bool AtEnd, string Note)> { (top, drop.AtEnd, "") };
+            if (!drop.AtEnd)
             {
-                var system = pipe.get_Parameter(BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM)?.AsElementId() ?? ElementId.InvalidElementId;
-                var vertical = Pipe.Create(doc, system, pipe.GetTypeId(), level.Id, top, new XYZ(top.X, top.Y, zInlet));
-                vertical.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)?.Set(pipe.Diameter);
-                doc.Regenerate();
-                var vTop = EndConnectors(vertical).OrderBy(c => c.Origin.DistanceTo(top)).First();
-                if (drop.AtEnd)
+                foreach (double mm in new[] { 120.0, -120.0, 240.0, -240.0 })
+                    attempts.Add((top + along * Mm(mm), false, $"movida {Math.Abs(mm):0} mm sobre la tubería porque la te no cabía en el punto previsto"));
+                var freeEnd = EndConnectors(pipe).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(top)).FirstOrDefault();
+                if (freeEnd != null && freeEnd.Origin.DistanceTo(top) <= Mm(400))
+                    attempts.Add((freeEnd.Origin, true, "en el extremo de la tubería (con codo) porque la te no cabía"));
+            }
+            string? lastError = null;
+            bool created = false;
+            foreach (var (tryTop, atEnd, note) in attempts)
+            {
+                if (!pipe.IsValidObject) break;
+                // El punto tiene que seguir dentro de la tubería y lejos de sus extremos para una te.
+                var ax = AxisOf(pipe);
+                if (!atEnd && (tryTop.DistanceTo(ax.GetEndPoint(0)) < Mm(60) || tryTop.DistanceTo(ax.GetEndPoint(1)) < Mm(60) ||
+                               ax.Distance(tryTop) > Mm(5))) continue;
+                using var st = new SubTransaction(doc);
+                st.Start();
+                try
                 {
-                    var end = EndConnectors(pipe).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(top)).FirstOrDefault()
-                              ?? throw new InvalidOperationException("el extremo de la tubería ya está unido a otra pieza");
-                    if (end.Origin.DistanceTo(top) > Mm(300)) throw new InvalidOperationException("el extremo libre de la tubería no está en el punto de la bajada");
-                    doc.Create.NewElbowFitting(end, vTop);
-                }
-                else
-                {
-                    var otherId = PlumbingUtils.BreakCurve(doc, pipe.Id, top);
-                    var other = doc.GetElement(otherId) as Pipe ?? throw new InvalidOperationException("Revit no partió la tubería");
+                    var system = pipe.get_Parameter(BuiltInParameter.RBS_PIPING_SYSTEM_TYPE_PARAM)?.AsElementId() ?? ElementId.InvalidElementId;
+                    var vertical = Pipe.Create(doc, system, pipe.GetTypeId(), level.Id, tryTop, new XYZ(tryTop.X, tryTop.Y, zInlet));
+                    vertical.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM)?.Set(pipe.Diameter);
                     doc.Regenerate();
-                    var c1 = EndConnectors(pipe).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(top)).First();
-                    var c2 = EndConnectors(other).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(top)).First();
-                    if (c1.Origin.DistanceTo(top) > tolerance || c2.Origin.DistanceTo(top) > tolerance)
-                        throw new InvalidOperationException("los extremos partidos no coinciden con el punto de la bajada");
-                    doc.Create.NewTeeFitting(c1, c2, vTop);
-                    list.Add(other);
+                    var vTop = EndConnectors(vertical).OrderBy(c => c.Origin.DistanceTo(tryTop)).First();
+                    if (atEnd)
+                    {
+                        var end = EndConnectors(pipe).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(tryTop)).FirstOrDefault()
+                                  ?? throw new InvalidOperationException("el extremo de la tubería ya está unido a otra pieza");
+                        if (end.Origin.DistanceTo(tryTop) > Mm(300)) throw new InvalidOperationException("el extremo libre de la tubería no está en el punto de la bajada");
+                        doc.Create.NewElbowFitting(end, vTop);
+                    }
+                    else
+                    {
+                        var otherId = PlumbingUtils.BreakCurve(doc, pipe.Id, tryTop);
+                        var other = doc.GetElement(otherId) as Pipe ?? throw new InvalidOperationException("Revit no partió la tubería");
+                        doc.Regenerate();
+                        var c1 = EndConnectors(pipe).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(tryTop)).First();
+                        var c2 = EndConnectors(other).Where(c => !c.IsConnected).OrderBy(c => c.Origin.DistanceTo(tryTop)).First();
+                        if (c1.Origin.DistanceTo(tryTop) > tolerance || c2.Origin.DistanceTo(tryTop) > tolerance)
+                            throw new InvalidOperationException("los extremos partidos no coinciden con el punto de la bajada");
+                        doc.Create.NewTeeFitting(c1, c2, vTop);
+                        list.Add(other);
+                    }
+                    st.Commit();
+                    created = true;
+                    report.DropsCreated++;
+                    if (note.Length > 0) report.DropNotes.Add($"{what}: creada {note}.");
+                    else if (drop.Assumed && report.DropNotes.Count(n => n.Contains("SUPUESTA")) < 40)
+                        report.DropNotes.Add($"{what}: creada; revise la altura de la toma.");
+                    break;
                 }
-                st.Commit();
-                report.DropsCreated++;
-                if (drop.Assumed && report.DropNotes.Count(n => n.Contains("SUPUESTA")) < 40)
-                    report.DropNotes.Add($"{what}: creada; revise la altura de la toma.");
+                catch (Exception ex)
+                {
+                    if (st.HasStarted() && !st.HasEnded()) st.RollBack();
+                    lastError = ex.Message;
+                }
             }
-            catch (Exception ex)
-            {
-                if (st.HasStarted() && !st.HasEnded()) st.RollBack();
-                report.DropNotes.Add($"{what}: no se pudo crear ({ex.Message}).");
-            }
+            if (!created)
+                report.DropNotes.Add($"{what}: no se pudo crear ({lastError ?? "no hay sitio en la tubería"}); hágala a mano.");
         }
 
         static string Label(PipeService s) => s switch

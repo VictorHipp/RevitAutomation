@@ -68,6 +68,10 @@ public sealed class NetworkResult
     /// <summary>Trocitos cortos de otro ancho (restos del cuerpo de una pieza) que han tomado el ancho de su tramo.</summary>
     public int StubsAbsorbed { get; internal set; }
     public int SplitAtTee { get; internal set; }
+    /// <summary>Escalones en Z enderezados (punto y desplazamiento en mm). Ver <see cref="NetworkBuilder.StraightenJogs"/>.</summary>
+    public List<(P3 At, double OffsetMm)> JogsStraightened { get; } = new();
+    /// <summary>Trocitos de unión imposibles quitados (punto y longitud en mm). Ver <see cref="NetworkBuilder.RemoveShortLinks"/>.</summary>
+    public List<(P3 At, double OffsetMm)> ShortLinksRemoved { get; } = new();
     public List<NetworkGap> Gaps { get; } = new();
     public int Count(JunctionKind k) => Junctions.Count(j => j.Kind == k);
 }
@@ -115,6 +119,106 @@ public static class NetworkBuilder
         public double GapScale { get; init; } = 1;
         public Func<NetworkResult, Func<GapProposal, string?>>? PrepareGapValidation { get; init; }
         public Func<IReadOnlyList<NetSegment>, IReadOnlyDictionary<NetSegment, (double Width, double? Height)>>? ReadSizesBeforeMerge { get; init; }
+        /// <summary>
+        /// Escalones en Z de hasta esta longitud (mm) entre dos tramos paralelos se enderezan (0 = no): en el CAD son
+        /// quiebros de unos centímetros donde no cabe ningún codo. Ver <see cref="StraightenJogs"/>.
+        /// </summary>
+        public double MaxJogMm { get; init; }
+    }
+
+    /// <summary>
+    /// Escalones pequeños en Z (un tramo corto J entre dos tramos paralelos A y C que siguen en sentidos opuestos, como
+    /// los quiebros de 5 cm que dejan algunos CAD junto a los equipos): no cabe ningún codo. Se quita J y el lado más
+    /// corto que se pueda mover (el que acaba libre o sigue en la misma dirección del movimiento) se alinea con el otro;
+    /// los tramos que salen de su otro extremo se alargan o acortan lo mismo. Las formas en U no se tocan.
+    /// Devuelve los escalones enderezados (punto y desplazamiento en mm) y la lista nueva.
+    /// </summary>
+    /// <summary>
+    /// Trocitos de unión imposibles: un tramo de hasta <paramref name="maxMm"/> que une por sus dos extremos otras
+    /// tuberías de la misma capa (dos tuberías dibujadas a pocos centímetros y unidas entre sí, una U pequeña, dos tes
+    /// pegadas…) dejaría dos piezas en ese hueco, donde no caben. Se quita: las tuberías quedan sin unir en ese punto
+    /// (el informe lo dice). Los escalones en Z ya se han enderezado antes (<see cref="StraightenJogs"/>).
+    /// </summary>
+    internal static List<NetSegment> RemoveShortLinks(List<NetSegment> list, double tol, double maxMm, List<(P3 At, double OffsetMm)> done)
+    {
+        if (maxMm <= 0) return list;
+        bool Touches(P3 p, int except) => list.Where((x, i) => i != except && (x.Start.DistanceTo(p) <= tol || x.End.DistanceTo(p) <= tol)).Any();
+        var remove = new HashSet<int>();
+        for (int i = 0; i < list.Count; i++)
+        {
+            var s = list[i];
+            if (s.Length > maxMm || s.Length <= tol) continue;
+            if (Touches(s.Start, i) && Touches(s.End, i)) remove.Add(i);
+        }
+        foreach (int i in remove) done.Add((list[i].Start, list[i].Length));
+        if (remove.Count == 0) return list;
+        var kept = list.Where((_, i) => !remove.Contains(i)).ToList();
+        // Trocitos que se quedan sueltos por los dos lados (el fondo de una U pequeña): tampoco son tubería.
+        bool Joined(P3 p, NetSegment self) => kept.Any(x => !ReferenceEquals(x, self) && (x.Start.DistanceTo(p) <= tol || x.End.DistanceTo(p) <= tol ||
+                                                     ProjectToSegment(p, x.Start, x.End).Dist <= tol));
+        kept.RemoveAll(x => x.Length <= maxMm * 1.5 && !Joined(x.Start, x) && !Joined(x.End, x) && remove.Count > 0 &&
+                            list.Where((_, i) => remove.Contains(i)).Any(r => r.Start.DistanceTo(x.Start) <= tol || r.Start.DistanceTo(x.End) <= tol ||
+                                                                              r.End.DistanceTo(x.Start) <= tol || r.End.DistanceTo(x.End) <= tol));
+        return kept;
+    }
+
+    internal static List<NetSegment> StraightenJogs(List<NetSegment> list, double tol, double maxJogMm, List<(P3 At, double OffsetMm)> done)
+    {
+        if (maxJogMm <= 0) return list;
+        double parallel = Math.Cos(5 * Math.PI / 180);
+        for (int pass = 0; pass < 20; pass++)
+        {
+            bool changed = false;
+            List<int> Touching(P3 p, int except) => Enumerable.Range(0, list.Count)
+                .Where(i => i != except && (list[i].Start.DistanceTo(p) <= tol || list[i].End.DistanceTo(p) <= tol)).ToList();
+            P3 Far(NetSegment s, P3 near) => s.Start.DistanceTo(near) <= tol ? s.End : s.Start;
+            for (int j = 0; j < list.Count && !changed; j++)
+            {
+                var jog = list[j];
+                if (jog.Length > maxJogMm || jog.Length <= tol) continue;
+                var atStart = Touching(jog.Start, j);
+                var atEnd = Touching(jog.End, j);
+                if (atStart.Count != 1 || atEnd.Count != 1 || atStart[0] == atEnd[0]) continue;
+                var a = list[atStart[0]]; var c = list[atEnd[0]];
+                if (Math.Abs(a.Direction.Dot(c.Direction)) < parallel || Math.Abs(jog.Direction.Dot(a.Direction)) > 0.5) continue;
+                var aOut = (Far(a, jog.Start) - jog.Start).Normalized();
+                var cOut = (Far(c, jog.End) - jog.End).Normalized();
+                if (aOut.Dot(cOut) > -parallel) continue; // U (o no alineados): no es un escalón
+                var step = jog.End - jog.Start;
+                // Candidatos: mover C hacia la línea de A (-step) o A hacia la de C (+step).
+                var options = new[] { (Index: atEnd[0], Near: jog.End, Shift: step * -1.0), (Index: atStart[0], Near: jog.Start, Shift: step) }
+                    .OrderBy(o => list[o.Index].Length).ToList();
+                foreach (var (index, near, shift) in options)
+                {
+                    var s = list[index];
+                    var far = Far(s, near);
+                    var neighbours = Touching(far, index).Where(i => i != j).ToList();
+                    var unit = shift.Normalized();
+                    if (neighbours.Any(i => Math.Abs(list[i].Direction.Dot(unit)) < parallel)) continue;
+                    // El extremo lejano no puede estar en mitad de otro tramo (una te): moverlo la rompería.
+                    if (Enumerable.Range(0, list.Count).Any(i => i != index && !neighbours.Contains(i) &&
+                            ProjectToSegment(far, list[i].Start, list[i].End) is var (d, t) && d <= tol && t > 0.01 && t < 0.99)) continue;
+                    foreach (int i in neighbours)
+                    {
+                        var n = list[i];
+                        if (n.Start.DistanceTo(far) <= tol) n.Start += shift; else n.End += shift;
+                    }
+                    // El lado movido queda en la línea del otro: se unen en un solo tramo (si no, un trocito más corto que
+                    // el mínimo se descartaría y dejaría un hueco).
+                    int otherIndex = index == atEnd[0] ? atStart[0] : atEnd[0];
+                    var other = list[otherIndex];
+                    var joint = index == atEnd[0] ? jog.Start : jog.End;
+                    var newFar = far + shift;
+                    if (other.Start.DistanceTo(joint) <= tol) other.Start = newFar; else other.End = newFar;
+                    done.Add((jog.Start, step.Length));
+                    foreach (int r in new[] { j, index }.OrderByDescending(x => x)) list.RemoveAt(r);
+                    changed = true;
+                    break;
+                }
+            }
+            if (!changed) break;
+        }
+        return list;
     }
 
     public static NetworkResult Build(IEnumerable<CadSegment> input, Settings s)
@@ -138,10 +242,12 @@ public static class NetworkBuilder
             var list = group.ToList();
             // Las curvas se tratan antes de descartar tramos cortos: la cuerda de un codo pequeño es corta.
             list = CollapseFillets(list, tol, s.MaxFilletMm, result);
+            list = StraightenJogs(list, tol, s.MaxJogMm, result.JogsStraightened);
             result.RemovedShort += list.RemoveAll(x => x.Length < s.MinLengthMm);
             list = RemoveDuplicates(list, tol, result);
             list = MergeOverlaps(list, tol, cosTol, result);
             list = SplitAtInteriorEnds(list, tol, result);
+            list = RemoveShortLinks(list, tol, s.MaxJogMm, result.ShortLinksRemoved);
             bool fittings = s.ThicknessLayers is null || !s.ThicknessLayers.Contains(group.Key, StringComparer.OrdinalIgnoreCase);
             if (fittings) list = ResolveCoaxial(list, tol, cosTol, result);
             clean.Add(group.Key, list);

@@ -1,4 +1,4 @@
-namespace CadMepRevit.Core;
+﻿namespace CadMepRevit.Core;
 
 /// <summary>
 /// Configuración que el programa aplica sin preguntar. Son EXACTAMENTE los valores que el asistente de
@@ -9,6 +9,8 @@ public static class PlanDefaults
 {
     /// <summary>Altura del eje de tuberías y conductos (y de los bloques) sobre el nivel, en mm.</summary>
     public const double HeightAboveLevelMm = 2500;
+    /// <summary>Escalones en Z de tubería de hasta esto (mm) se enderezan: no cabe ningún codo (ver NetworkBuilder.StraightenJogs).</summary>
+    public const double MaxPipeJogMm = 75;
     /// <summary>Eje más alto de red enterrada sin cota escrita. Ambos valores son SUPUESTOS.</summary>
     public const double BuriedTopAxisMm = -600;
     public const double AssumedStoreyMm = 3000;
