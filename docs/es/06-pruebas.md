@@ -27,9 +27,10 @@ Pase una carpeta temporal dentro de `obj` para que los DWG/DXF y los informes de
 | `TrayTests.cs` | Uniones de bandeja |
 | `NetworkFittingTests.cs` | Uniones, huecos y accesorios |
 | `CeilingTests.cs` | Perfil «sigue el techo» |
+| `IsometricTests.cs` | Desde isométrico: proyección y su inversa, rótulos «z=», «h=», «%», «Ø», bajantes, aparatos, pendientes, cotas y uniones de un isométrico sintético (`ejemplos/isometrico`) |
 | `PipeOutlineTests.cs` | Tuberías a doble línea exportadas de Revit (cruces, restos de testa, parejas de bordes, cuerpos de pieza) y bajantes dibujadas con círculos |
 
-Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **557 comprobaciones superadas, 0 fallidas** (30-11-2026).
+Datos de prueba: `codigo/samples/*.dxf` (casos sintéticos de uniones de bandeja, tubería y conducto) y `codigo/ejemplos/**` (casos sintéticos de pendientes y bajantes). Las pruebas también generan sus propios planos. Último resultado registrado: **602 comprobaciones superadas, 0 fallidas** (02-12-2026).
 
 `tests/CadMepRevit.SlopeTests` es un programa anterior de pruebas de pendientes, también incluido en la solución.
 

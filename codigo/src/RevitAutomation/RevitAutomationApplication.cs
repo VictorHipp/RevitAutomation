@@ -78,6 +78,7 @@ public sealed class RevitAutomationApplication : IExternalApplication
             var cadRevCommands = new[] { typeof(Commands.CadRev.CadRevPipesCommand), typeof(Commands.CadRev.CadRevDuctsCommand),
                 typeof(Commands.CadRev.CadRevTraysCommand), typeof(Commands.CadRev.CadRevLightingCommand), typeof(Commands.CadRev.CadRevEquipmentCommand) };
             foreach (var b in CadRevRibbon.Buttons(asm, cadRevCommands, typeof(Commands.CadRev.CadRevAvailability).FullName!)) cad.AddPushButton(b);
+            cad.AddPushButton(CadRevRibbon.IsometricButton(asm, typeof(Commands.CadRev.CadRevIsometricCommand), typeof(Commands.CadRev.CadRevAvailability).FullName!));
 
             // 2 · Instalaciones: salas técnicas (desplegable propio) y herramientas de fontanería.
             var installPanel = application.CreateRibbonPanel(TabName, "Instalaciones");

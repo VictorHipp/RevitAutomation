@@ -11,7 +11,7 @@ The add-in is aimed at MEP technicians (plumbing, drainage, HVAC, electrical, li
 | Panel | Pulldown | Buttons | Source |
 |---|---|---|---|
 | Proyecto | — | Preparar proyecto (Prepare project) | `src/RevitAutomation/Commands/Proyecto/PrepararProyectoCommand.cs` → `src/CadMepRevit/Revit/ProjectPreparer.cs` |
-| CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit` |
+| CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI · Desde isométrico | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit` |
 | Instalaciones | Salas técnicas | 1 · Contadores de agua · 2 · Electricidad · 3 · PCI · 4 · Fontanería | `Commands/SalasTecnicas` |
 | Instalaciones | Fontanería | Patinillo de fontanería · Aislamiento RITE · Llaves de local húmedo | `Commands/Patinillo`, `Commands/Aislamiento`, `Commands/LlavesLocalHumedo` |
 | Etiquetado | Etiquetado | Tuberías · Conductos · Bandejas · Familias · Luminarias (selected) | `Commands/PipeTagging` |
@@ -30,6 +30,7 @@ CAD-REV (formerly «CAD MEP») reads a DWG or DXF drawing and models one buildin
 | **Bandejas** (Cable trays) | Cable trays and electrical conduits, both with their fittings (elbows, tees, crosses and reductions). |
 | **Luminarias** (Lighting) | Lighting fixtures (downlights, LED strips, emergency lights…), switches and presence detectors, including fixtures drawn with loose lines instead of blocks. |
 | **Equipos y PCI** (Equipment & fire protection) | Extinguishers, hose reels, detectors, call points, sirens, signs, electrical panels, sockets and other devices. |
+| **Desde isométrico** (From isometric) | The network of a CAD isometric (drainage, water supply…) in 3D, with diameters, slopes and heights from its texts; placed with a click on its stack and repeated in identical dwellings and floors. |
 
 Key behaviour:
 

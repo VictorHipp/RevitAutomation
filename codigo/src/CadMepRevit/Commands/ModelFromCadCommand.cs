@@ -733,6 +733,104 @@ public class ModelFromCadCommand : IExternalCommand
         return (report, notes);
     }
 
+    /// <summary>
+    /// CAD-REV · Desde isométrico: modela la red de un isométrico ya leído (<see cref="IsometricReader"/>) en
+    /// <paramref name="level"/>, colocada con <paramref name="placement"/> (de mm locales del isométrico a pies del proyecto,
+    /// solo planta: giro y posición; la cota la pone el nivel). <paramref name="pipes"/> son los tramos ya movidos (partes
+    /// recolocadas con clic y trozos de bajante incluidos). Usa el mismo motor que el botón de la instalación: tipos,
+    /// sistemas, uniones y comprobaciones. Hay que llamarlo dentro de un TransactionGroup abierto.
+    /// </summary>
+    public static (BuildReport? Report, List<string> Notes) BuildFromIsometric(string revitYear, Document doc, IsoView view,
+        IReadOnlyList<IsoPipe> pipes, Level level, Transform placement, string sourcePath)
+    {
+        var notes = new List<string>();
+        var scope = view.Kind switch
+        {
+            MepKind.Conducto => ModelScope.Conductos,
+            MepKind.Bandeja or MepKind.TuboElectrico => ModelScope.Bandejas,
+            _ => ModelScope.Tuberias
+        };
+        // Un dibujo «de mentira» con los tramos 3D en mm, todos en la capa de la red (las uniones solo se hacen en una capa).
+        var drawing = new CadDrawing { Path = sourcePath, HeaderUnit = DrawingUnit.Milimetros, HeaderUnitText = "mm (isométrico)" };
+        int index = 0;
+        foreach (var p in pipes)
+            drawing.Segments.Add(new CadSegment { Layer = view.Layer, Start = p.Start, End = p.End, Source = "ISOMETRICO", EntityIndex = index++ });
+        drawing.AllLayers.Add(view.Layer);
+
+        var runner = new ScopedRun(scope);
+        var catalog = RevitCatalog.Load(doc);
+        UserRules.Current = UserRules.Load();
+        var library = runner.PrepareProject(revitYear, doc, drawing, catalog, notes);
+        catalog = RevitCatalog.Load(doc);
+        var auto = AutoPlanner.Create(drawing, catalog, (level.Name, level.Id, level.ProjectElevation), scope, fromIsometric: true);
+        if (auto.Error != null || auto.Plan is null)
+        {
+            notes.Add($"Nada que modelar: {auto.Error ?? "la capa del isométrico no se reconoce como instalación"}.");
+            notes.AddRange(auto.SkippedLayers.Take(10).Select(k => $"  Capa '{k.Key}': {k.Value}"));
+            return (null, notes);
+        }
+        var plan = auto.Plan;
+        // Las cotas ya son las del isométrico (los textos mandan): sin pendientes calculadas, sin altura supuesta ni techo.
+        plan.Slopes = null;
+        plan.Risers = null;
+        plan.RisersBySegment.Clear();
+        plan.HeightAboveLevelMm = 0;
+        plan.HeightChosen = true;
+        plan.FollowCeiling = false;
+        plan.CadToProject = placement;
+
+        // Diámetro de cada tramo de la red: el del tramo del isométrico sobre el que cae.
+        foreach (var seg in plan.Network.Segments)
+        {
+            var mid = new P3((seg.Start.X + seg.End.X) / 2 - plan.TranslationMm.X, (seg.Start.Y + seg.End.Y) / 2 - plan.TranslationMm.Y,
+                (seg.Start.Z + seg.End.Z) / 2 - plan.TranslationMm.Z);
+            var source = pipes.Where(p => p.DiameterMm is not null).OrderBy(p => DistanceToSegment(mid, p.Start, p.End)).FirstOrDefault();
+            if (source is not null && DistanceToSegment(mid, source.Start, source.End) < 50)
+                plan.SegmentSizes[seg.Index] = (source.DiameterMm!.Value, null, "isométrico: " + source.SizeSource);
+        }
+        // Material de los rótulos («PVC»): el tipo de tubería cuyo nombre lo lleva, si lo hay.
+        if (view.Material.Length > 0 && plan.Layers.TryGetValue(view.Layer, out var layerPlan) &&
+            catalog.Types.TryGetValue(layerPlan.Kind, out var types) &&
+            types.FirstOrDefault(t => t.Name.IndexOf(view.Material, StringComparison.OrdinalIgnoreCase) >= 0) is { } byMaterial)
+        {
+            plan.Layers[view.Layer] = new LayerPlan
+            {
+                Layer = layerPlan.Layer, Kind = layerPlan.Kind, SystemTypeId = layerPlan.SystemTypeId, TypeId = byMaterial.Id,
+                SizeMm = layerPlan.SizeMm, HeightMm = layerPlan.HeightMm, DoubleLine = false
+            };
+            foreach (var seg in plan.Network.Segments) plan.SegmentPipeTypes[seg.Index] = byMaterial.Id;
+            notes.Add($"Material de los rótulos «{view.Material}»: tipo de tubería «{byMaterial.Name}».");
+        }
+        else if (view.Material.Length > 0)
+            notes.Add($"Material de los rótulos «{view.Material}»: no hay ningún tipo de tubería con ese nombre; se usa «{catalog.Types.GetValueOrDefault(view.Kind)?.FirstOrDefault()?.Name}».");
+
+        var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)
+            ?? plan.SegmentDuctTypes.GetValueOrDefault(s.Index) ?? plan.Layers[s.Layer].TypeId).OfType<ElementId>().Distinct().ToList();
+        if (typeIds.Count > 0)
+        {
+            using var fittings = new Transaction(doc, "CAD-REV: preparar las uniones de los tipos seleccionados");
+            var handling = fittings.GetFailureHandlingOptions();
+            handling.SetFailuresPreprocessor(new WarningDismisser(new BuildReport()));
+            fittings.SetFailureHandlingOptions(handling);
+            fittings.Start();
+            notes.AddRange(FittingSetup.Complete(doc, typeIds, library, scope));
+            fittings.Commit();
+        }
+        var report = MepBuilder.Build(doc, plan);
+        notes.Add(report.Summary().TrimEnd());
+        notes.AddRange(plan.Warnings.Take(10).Select(w => "Aviso: " + w));
+        notes.AddRange(report.Problems.Take(30).Select(p => "Problema: " + p));
+        return (report, notes);
+    }
+
+    private static double DistanceToSegment(P3 p, P3 a, P3 b)
+    {
+        var ab = b - a;
+        double l2 = ab.Dot(ab);
+        double t = l2 < 1e-9 ? 0 : Math.Max(0, Math.Min(1, (p - a).Dot(ab) / l2));
+        return p.DistanceTo(a + ab * t);
+    }
+
     /// <summary>Instancia de un botón concreto para <see cref="BuildWithoutUi"/>.</summary>
     private sealed class ScopedRun : ModelFromCadCommand
     {

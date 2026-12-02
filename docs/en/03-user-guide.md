@@ -31,6 +31,25 @@ The short end-user guide that ships with the add-in is [`codigo/docs/Guia_CadMep
 
 If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es esto?» dialog asks what each one is. The answers are stored in `%APPDATA%\CadMepRevit\reglas_reconocimiento.json` and reused for later drawings.
 
+### From an isometric drawing
+
+**RevitAutomation › CAD-REV › Desde isométrico** (from isometric) models the network drawn in a CAD **isometric** (drainage, water supply…), with no need for a plan drawing of the network.
+
+1. Open the **plan view** of the level where the network goes and click the button. Choose the DWG or DXF.
+2. Choose the isometric from the list (named after its title, e.g. «Vivienda tipo 1A»). Below it you see what was read: runs, diameters, stacks, fixtures with their height and what is **SUPUESTO** (assumed). Tick the **levels** where it is repeated (by default, the view's level).
+3. **Click where that dwelling's stack goes.** You see the network in plan with temporary lines: **Colocar aquí** (place here), **Girar 90°** (rotate until it fits the dwelling) or **Elegir otro punto** (pick another point). If the isometric has another stack not joined to the main one (e.g. BF-2), click on it too (Esc leaves it where the drawing estimates it).
+4. Click the stack of the next identical dwelling, and so on. **Esc** finishes. A single **Ctrl+Z** undoes everything.
+
+How the isometric is read:
+
+- Lines at 30° and 150° on paper = the two horizontal axes; at 90° = vertical; a horizontal line on paper = a pipe at 45° in plan. Lengths are those of the drawing (full scale).
+- **Texts rule**: `z=-0,45` sets the elevation of the labelled point (next to the stack, the elevation where the network reaches it); `h=0,45 m` the drain height of each fixture (with its name above and a leader to its drop); `2 %` the slope; `Ø110` the diameter; `PVC` the pipe type if one has that name. In drainage, slopes rise from the stack towards the fixtures.
+- The **stack** is recognised by its layer (VERTICAL, BAJANTE, MONTANTE…) or its label («BF-1 Ø110»). Only this floor's piece is modelled: from 300 mm below the lowest arrival, with the height up to the level above, so repeating it on every floor gives a continuous stack.
+- Fixtures and the floor trap (bote sifónico) are not placed (only the pipes). Where several pipes meet at one point (floor trap, two collectors at the same point of the stack) they are modelled unjoined and the report says so.
+- If the reader cannot open the DWG, save it as DXF in AutoCAD and choose the DXF.
+
+Report in `%LOCALAPPDATA%\CadMepRevit\ultimo_informe_isometrico.txt`.
+
 ## 3.3 Elevations
 
 - **Pipes:** slopes and written elevations from the drawing, relative to the chosen level. Invert/soffit elevations (C.I., solera, fondo) are converted to the axis using the outer radius. Without any written elevation, the highest point is placed at +2500 mm (suspended) or −600 mm (buried) and flagged `SUPUESTO`.

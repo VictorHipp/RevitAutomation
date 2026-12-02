@@ -1,4 +1,4 @@
-using Autodesk.Revit.Attributes;
+﻿using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CadMepRevit.Commands;
@@ -33,6 +33,11 @@ public sealed class CadRevLightingCommand : ModelFromCadCommand { protected over
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
 public sealed class CadRevEquipmentCommand : ModelFromCadCommand { protected override ModelScope? Scope => ModelScope.EquiposPci; }
+
+/// <summary>CAD-REV · Desde isométrico: la red de un isométrico CAD, colocada con un clic en su bajante.</summary>
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class CadRevIsometricCommand : IsometricCommand { }
 
 /// <summary>Los botones de CAD-REV solo se activan con un proyecto abierto (no en el editor de familias).</summary>
 public sealed class CadRevAvailability : IExternalCommandAvailability

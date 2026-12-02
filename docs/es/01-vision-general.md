@@ -11,7 +11,7 @@ Está pensado para técnicos de instalaciones (fontanería, saneamiento, climati
 | Panel | Desplegable | Botones | Código |
 |---|---|---|---|
 | Proyecto | — | Preparar proyecto | `src/RevitAutomation/Commands/Proyecto/PrepararProyectoCommand.cs` → `src/CadMepRevit/Revit/ProjectPreparer.cs` |
-| CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit` |
+| CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI · Desde isométrico | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit` |
 | Instalaciones | Salas técnicas | 1 · Contadores de agua · 2 · Electricidad · 3 · PCI · 4 · Fontanería | `Commands/SalasTecnicas` |
 | Instalaciones | Fontanería | Patinillo de fontanería · Aislamiento RITE · Llaves de local húmedo | `Commands/Patinillo`, `Commands/Aislamiento`, `Commands/LlavesLocalHumedo` |
 | Etiquetado | Etiquetado | Tuberías · Conductos · Bandejas · Familias · Luminarias (seleccionadas) | `Commands/PipeTagging` |
@@ -30,6 +30,7 @@ CAD-REV (antes «CAD MEP») lee un plano DWG o DXF y modela una instalación por
 | **Bandejas** | Bandejas de cables y tubos eléctricos, los dos con sus uniones (codos, tes, cruces y reducciones). |
 | **Luminarias** | Luminarias (downlights, tiras LED, emergencias…), interruptores y detectores de presencia, también las dibujadas con líneas sueltas en vez de bloques. |
 | **Equipos y PCI** | Extintores, BIE, detectores, pulsadores, sirenas, señales, cuadros eléctricos, tomas y otros dispositivos. |
+| **Desde isométrico** | La red de un isométrico CAD (saneamiento, fontanería…) en 3D, con sus diámetros, pendientes y alturas de los textos; se coloca con un clic en su bajante y se repite en las viviendas y plantas iguales. |
 
 Comportamiento principal:
 

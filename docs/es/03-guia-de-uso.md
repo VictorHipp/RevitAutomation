@@ -31,6 +31,25 @@ La guía rápida que se instala con el complemento es [`codigo/docs/Guia_CadMepR
 
 Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qué es esto?» pregunta qué es cada uno. Las respuestas se guardan en `%APPDATA%\CadMepRevit\reglas_reconocimiento.json` y sirven para los planos siguientes.
 
+### Desde isométrico
+
+**RevitAutomation › CAD-REV › Desde isométrico** modela la red dibujada en un **isométrico** CAD (saneamiento, fontanería…), sin necesidad de un plano de la red en planta.
+
+1. Abra la **planta** del nivel donde va la red y pulse el botón. Elija el DWG o DXF.
+2. Elija el isométrico de la lista (se nombran por su título, por ejemplo «Vivienda tipo 1A»). Debajo se ve lo leído: tramos, diámetros, bajantes, aparatos con su altura y lo **SUPUESTO**. Marque los **niveles** donde se repite (por defecto, el de la vista).
+3. **Haga clic donde va la bajante** de esa vivienda. Verá la red en planta con líneas provisionales: **Colocar aquí**, **Girar 90°** (hasta que encaje con la vivienda) o **Elegir otro punto**. Si el isométrico tiene otra bajante sin unir a la principal (por ejemplo BF-2), haga clic también en ella (Esc la deja donde la estima el dibujo).
+4. Haga clic en la bajante de la siguiente vivienda igual, y así con todas. **Esc** termina. Un solo **Ctrl+Z** lo deshace todo.
+
+Cómo se lee el isométrico:
+
+- Líneas a 30° y 150° del papel = los dos ejes horizontales; a 90° = verticales; una horizontal del papel = un tubo a 45° en planta. Las longitudes son las del dibujo (escala real).
+- **Los textos mandan**: `z=-0,45` fija la cota del punto rotulado (junto a la bajante, la de la llegada); `h=0,45 m` la altura del desagüe de cada aparato (con su nombre encima y una directriz a su bajada); `2 %` la pendiente; `Ø110` el diámetro; `PVC` el tipo de tubería si hay uno con ese nombre. En saneamiento las pendientes suben desde la bajante hacia los aparatos.
+- La **bajante** se reconoce por su capa (VERTICAL, BAJANTE, MONTANTE…) o por su rótulo («BF-1 Ø110»). Se modela solo el trozo de la planta: desde 300 mm bajo la llegada más baja y con la altura hasta el nivel de encima, así que al repetir en todas las plantas queda continua.
+- No se colocan aparatos ni el bote sifónico (solo las tuberías). Si varios tubos llegan al mismo punto (bote sifónico, dos colectores en el mismo punto de la bajante), se modelan sin unir y el informe lo dice.
+- Si el lector no puede abrir el DWG, guárdelo como DXF en AutoCAD y elija el DXF.
+
+Informe en `%LOCALAPPDATA%\CadMepRevit\ultimo_informe_isometrico.txt`.
+
 ## 3.3 Alturas
 
 - **Tuberías:** pendientes y cotas escritas en el plano, relativas al nivel elegido. Las cotas C.I., solera o fondo se convierten a cota de eje con el radio exterior. Sin ninguna cota escrita, el punto más alto queda a +2500 mm (red colgada) o −600 mm (enterrada), marcado `SUPUESTO`.

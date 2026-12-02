@@ -36,8 +36,12 @@ public static class AutoPlanner
     public static bool BlockInScope(ModelScope? scope, BlockRole role, string block, bool hasFamily) =>
         scope is not ModelScope s || ModelScopes.Includes(s, role, block) || role == BlockRole.Otro && hasFamily && s == ModelScope.EquiposPci;
 
+    /// <param name="fromIsometric">
+    /// Los tramos ya vienen en 3D, limpios y a su cota (los saca <see cref="IsometricReader"/>): se conserva su Z, no se
+    /// buscan dobles líneas ni se cierran huecos ni se enderezan escalones. Por defecto (false) nada cambia.
+    /// </param>
     public static AutoPlanResult Create(CadDrawing drawing, RevitCatalog catalog, (string Name, ElementId Id, double ElevationFt) level,
-        ModelScope? scope = null, double gapScale = 1)
+        ModelScope? scope = null, double gapScale = 1, bool fromIsometric = false)
     {
         var res = new AutoPlanResult();
         var unit = drawing.HeaderUnit ?? DrawingUnit.Milimetros;
@@ -151,7 +155,7 @@ public static class AutoPlanner
             }
 
             var segs = byLayer[layer].ToList();
-            bool doubleLine = LayerPlanning.LooksDoubleLine(segs, kind, k, tol);
+            bool doubleLine = !fromIsometric && LayerPlanning.LooksDoubleLine(segs, kind, k, tol);
             bool widthHeight = catalog.UsesWidthHeight(kind, typeId);
             double size = 0;
             if (!doubleLine && kind != MepKind.Muro)
@@ -306,12 +310,12 @@ public static class AutoPlanner
         plan.Network = NetworkBuilder.Build(input, new NetworkBuilder.Settings
         {
             UnitToMm = k, ToleranceMm = tol, MinLengthMm = PlanDefaults.MinLengthMm,
-            FlattenZ = !PlanDefaults.UseCadZ, OffsetMm = translation,
+            FlattenZ = !PlanDefaults.UseCadZ && !fromIsometric, OffsetMm = translation,
             // Tuberías: escalones de pocos centímetros en el CAD (sin sitio para un codo) se enderezan.
-            MaxJogMm = scope == ModelScope.Tuberias ? PlanDefaults.MaxPipeJogMm : 0,
+            MaxJogMm = scope == ModelScope.Tuberias && !fromIsometric ? PlanDefaults.MaxPipeJogMm : 0,
             TransitionHints = LayerPlanning.TransitionHints(drawing),
             ThicknessLayers = plan.Layers.Values.Where(lp => lp.Kind == MepKind.Muro).Select(lp => lp.Layer).ToList(),
-            GapLayers = scope is ModelScope.Tuberias or ModelScope.Conductos or ModelScope.Bandejas
+            GapLayers = !fromIsometric && scope is ModelScope.Tuberias or ModelScope.Conductos or ModelScope.Bandejas
                 ? plan.Layers.Values.Where(lp => ModelScopes.AllowsAnyFitting(scope, lp.Kind))
                     .ToDictionary(lp => lp.Layer, lp => (lp.Kind, LayerSize(lp)), StringComparer.OrdinalIgnoreCase)
                 : null,
