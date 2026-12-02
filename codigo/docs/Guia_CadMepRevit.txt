@@ -62,6 +62,9 @@ ALTURAS
   Sin cota escrita, el punto más alto queda a 2500 mm en red colgada o -600 mm en enterrada: SUPUESTO, revisar.
   Un plano identificado como colgado no se considera enterrado por mencionar conexiones con otra red enterrada.
 • Conductos, bandejas y tubos eléctricos: eje a 2500 mm sobre el nivel.
+• Agua caliente 100 mm por encima de la fría (no se solapan). Bajadas a las tomas de los
+  aparatos (lavabo, inodoro, ducha, fregadero…): a la altura escrita o a la estándar del
+  aparato (SUPUESTA): lavabo 550, inodoro 200, ducha 1000, bañera 700, otros 600 mm.
 • Sin forjado encima del nivel: se pregunta el nivel y la altura (a la cota del CAD
   vinculado, para verlo en planta sin cambiar el rango de vista, o a una altura sobre
   el nivel). Se recuerda mientras Revit siga abierto.
