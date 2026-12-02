@@ -9,7 +9,7 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 615 passed, 0 failed (2026-12-02) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 619 passed, 0 failed (2026-12-02) | Outside Revit |
 | ISO-REV › Tuberías with a real drainage isometric of 3 typical dwellings | All 3 dwellings read in 3D: 21–23 runs, 6 fixtures at their «h=» height, arrival at the stack at −0.45, 2 % slopes, Ø40–Ø110, two stacks in one of them; 10–13 elbows and 3–5 tees per dwelling. Inside Revit, pending | Outside Revit (2026-12-02) |
 | Real refrigerant-pipe drawing pasted as a block (roof with 16 outdoor units) with the Tuberías button | Before «no hay nada que modele»; now 55 runs and 39 elbows sized from their «3/8:5/8» labels, plus the 16 outdoor units. Inside Revit, pending | Outside Revit (2026-11-30) |
 | Drawing pasted as a block («A$C…», what AutoCAD's «Paste as Block» creates): 7 test drawings put whole inside a block, as is and moved | Read and planned the same as the loose drawing; in the plan comparison only the pasted ones change. Inside Revit, pending | Outside Revit (2026-11-30) |

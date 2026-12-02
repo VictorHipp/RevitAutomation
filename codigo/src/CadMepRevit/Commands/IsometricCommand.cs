@@ -111,6 +111,36 @@ public class IsometricCommand : IExternalCommand
                            $"{(f.HeightMm is double h ? $" a {h:0} mm del suelo" : "")} («{f.Text}»).");
         log.AppendLine();
 
+        // Colocación automática: si el mismo plano trae la planta de la vivienda (con sus aparatos), el isométrico se encaja
+        // sobre ella por sus aparatos y se coloca encima del CAD vinculado, sin clics. Si no encaja, se coloca con clic.
+        double unitToMm = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
+        var fits = IsoPlanMatcher.FindAll(view, drawing.SanitaryFixtures, unitToMm);
+        bool useAuto = false;
+        Transform cadToProject = Transform.Identity;
+        string cadNote = "";
+        if (fits.Count > 0)
+        {
+            var (cadT, note, _) = CadPlacement.Find(doc, path, drawing, unitToMm);
+            cadNote = note;
+            if (cadT is not null) cadToProject = cadT;
+            var ask = new TaskDialog(Title)
+            {
+                MainInstruction = $"«{Short(view.Title)}» encaja sobre la planta del plano ({fits.Count} vivienda{(fits.Count == 1 ? "" : "s")}).",
+                MainContent = string.Join("\n", fits.Select((f, i) => $"{i + 1}) {(f.ByName.Length > 0 ? f.ByName + ", " : "")}giro {f.RotationDeg:0}°" +
+                                  (f.Mirrored ? " en simetría" : "") + $", {f.Pairs.Count} aparatos emparejados ({string.Join(", ", f.Pairs.Select(p => p.Iso))}), " +
+                                  $"desvío medio {f.RmsMm:0} mm")) +
+                              "\n\nEl isométrico está dibujado a mano: la red queda a unos centímetros de su sitio real; revise la bajante." +
+                              (cadT is null ? "\n\nAtención: el plano no está vinculado en el proyecto; se usan las coordenadas del DWG. " +
+                                              "Para que quede encima de la planta, vincúlelo (Insertar › Vincular CAD) y repita." : ""),
+                CommonButtons = TaskDialogCommonButtons.Cancel
+            };
+            ask.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Colocar automáticamente sobre la planta", "Sin clics, en los niveles elegidos.");
+            ask.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Colocarlo yo con un clic en la bajante", "Como antes: clic, vista previa y «Girar 90°».");
+            var answer = ask.Show();
+            if (answer == TaskDialogResult.CommandLink1) useAuto = true;
+            else if (answer != TaskDialogResult.CommandLink2) return Result.Cancelled;
+        }
+
         int placed = 0, failures = 0;
         string anchorName = view.Parts.FirstOrDefault(p => !p.Estimated)?.AnchorName ?? "salida";
         string anchorWhat = view.HasStack ? (Kind == MepKind.Conducto ? "el montante" : "la bajante") + " " + anchorName
@@ -119,7 +149,34 @@ public class IsometricCommand : IExternalCommand
         group.Start();
         try
         {
-            while (true)
+            if (useAuto)
+            {
+                log.AppendLine("COLOCACIÓN AUTOMÁTICA SOBRE LA PLANTA DEL PLANO");
+                log.AppendLine("  " + cadNote);
+                foreach (var fit in fits)
+                {
+                    foreach (var level in chosenLevels)
+                    {
+                        double? storey = StoreyMm(levels, level);
+                        // De mm locales del isométrico a mm del dibujo (encima de su planta); el CAD vinculado lleva al proyecto.
+                        var pipes = view.Pipes.Concat(view.StackPieces(storey ?? 3000))
+                            .Select(p => p with { Start = fit.ToPlan(p.Start, p.Part), End = fit.ToPlan(p.End, p.Part) }).ToList();
+                        log.AppendLine($"COLOCACIÓN {placed + 1} · nivel {level.Name} · {(fit.ByName.Length > 0 ? fit.ByName + " · " : "")}giro {fit.RotationDeg:0}°" +
+                                       (fit.Mirrored ? " en simetría" : "") + $" · desvío medio {fit.RmsMm:0} mm");
+                        foreach (var pr in fit.Pairs) log.AppendLine($"  {pr.Iso} ↔ aparato de la planta a {pr.DistanceMm:0} mm");
+                        foreach (var pr in fit.PartPairs) log.AppendLine($"  {pr.Iso} ↔ aparato de la planta (encaja su parte suelta)");
+                        foreach (var n in fit.Notes) log.AppendLine("  " + n);
+                        if (storey is null && view.HasStack)
+                            log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
+                        var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, cadToProject, path);
+                        foreach (var n in notes.Where(n => !string.IsNullOrWhiteSpace(n))) log.AppendLine("  " + n.Replace("\n", "\n  "));
+                        if (report is null || report.Status != TransactionStatus.Committed) failures++;
+                        log.AppendLine();
+                    }
+                    placed++;
+                }
+            }
+            else while (true)
             {
                 XYZ anchor;
                 try

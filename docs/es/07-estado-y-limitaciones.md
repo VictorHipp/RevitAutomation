@@ -9,7 +9,7 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 615 superadas, 0 fallidas (02-12-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 619 superadas, 0 fallidas (02-12-2026) | Fuera de Revit |
 | ISO-REV › Tuberías con un isométrico real de saneamiento de 3 viviendas tipo | Las 3 viviendas leídas en 3D: 21–23 tramos, 6 aparatos a su altura «h=», llegada a la bajante a −0,45, pendientes 2 %, Ø40–Ø110, dos bajantes en una de ellas; 10–13 codos y 3–5 tes por vivienda. En Revit, pendiente | Fuera de Revit (02-12-2026) |
 | Plano real de tuberías frigoríficas pegado como bloque (cubierta con 16 unidades exteriores) con el botón Tuberías | Antes «no hay nada que modele»; ahora 55 tramos y 39 codos con la medida de sus rótulos «3/8:5/8» y las 16 unidades exteriores. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | Plano pegado como bloque («A$C…», el que hace «Pegar como bloque» de AutoCAD): 7 planos de prueba metidos enteros en un bloque, tal cual y desplazado | Se leen y planifican igual que el plano suelto; en la comparación de planes solo cambian los pegados. En Revit, pendiente | Fuera de Revit (30-11-2026) |

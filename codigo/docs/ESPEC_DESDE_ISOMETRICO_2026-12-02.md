@@ -86,6 +86,22 @@ La comparación de planes (cinco botones) no cambia: el parámetro `fromIsometri
 - Probado solo con `ejemplos/isometrico/isometrico_conductos.dxf` (sintético). **Faltan isométricos reales de
   conductos** (el usuario los enviará): puede que vengan a doble línea, que hoy no se lee.
 
+## 4c. Colocación automática (02-12-2026, pedida por el usuario tras la primera prueba en Revit)
+
+`Core/IsoPlanMatcher.cs`: los aparatos del isométrico (por su nombre: inodoro, lavabo, ducha = bañera, fregadero, bidé…)
+se emparejan con los aparatos sanitarios de la planta del mismo dibujo (`CadDrawing.SanitaryFixtures`, también dentro
+de la arquitectura exportada de Revit): cada pareja posible como ancla, con giros de 0/90/180/270° y en simetría
+(penalizada), traslado ajustado por el centro de las parejas, aparatos a menos de 1,5 m. Se acepta con al menos 2 y el
+60 % de los emparejables y desvío medio ≤ 900 mm. Si el título dice «TIPO 1A» y los aparatos de la planta lo llevan,
+solo se buscan esos (2A y 2B tienen el mismo baño). Las partes sueltas (BF-2) se encajan con el mismo giro por sus
+aparatos. Se repite en las demás viviendas iguales si encajan igual de bien. En Revit, la red pasa a coordenadas del
+dibujo y `CadPlacement.Find` la lleva encima del DWG vinculado; si no encaja, se coloca con clic como antes.
+Con el isométrico real: 1A → planta 1A (giro 0°, 4 aparatos, 452 mm), 2A → 2A (90°, 354 mm), 2B → 2B (90°, 387 mm,
+y BF-2 por el fregadero).
+
+Primera prueba en Revit 2024 (02-12-2026): sin uniones porque el proyecto solo tenía el tipo «Por defecto» sin
+familias; ahora ISO-REV ofrece «Preparar proyecto» antes de colocar (el usuario lo confirmó cargando las familias).
+
 ## 5. Pendiente
 
 - **Probar dentro de Revit** (2023–2027): vista previa, giro, clics en las bajantes, uniones reales, pendientes y

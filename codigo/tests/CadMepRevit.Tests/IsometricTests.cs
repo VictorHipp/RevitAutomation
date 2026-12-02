@@ -155,6 +155,7 @@ public static class IsometricTests
         check(vb.Assumed.Any(s => s.Contains("z=")) && vb.Assumed.Any(s => s.Contains("2 % SUPUESTO")),
             "Vivienda B: el informe dice que no hay cota «z=», de dónde sale la altura y que la pendiente (sin rótulo) es un 2 % SUPUESTO");
         RunDucts(check, folder);
+        RunPlanMatch(check, va);
     }
 
     /// <summary>
@@ -237,6 +238,31 @@ public static class IsometricTests
             $"ISO-REV conductos: difusor al final de la bajada (extremo de abajo) a 2500 mm ({diffuser?.Point})");
         var pieces = v.StackPieces(3000);
         check(pieces.Count == 1 && pieces[0].IsStack, "ISO-REV conductos: el montante se modela en la planta");
+    }
+
+    /// <summary>
+    /// Colocación automática: la vivienda A del isométrico (inodoro y lavabo) sobre una planta donde está girada 90° y
+    /// desplazada, con los aparatos de la planta a 15–20 cm de donde los pone el isométrico (dibujo a mano); después dos
+    /// viviendas iguales; y el tipo de vivienda del título.
+    /// </summary>
+    private static void RunPlanMatch(Action<bool, string> check, IsoView va)
+    {
+        SanitaryFixture F(string name, double x, double y) => new(name, "APARATOS", new P3(x, y, 0), Array.Empty<(P3, P3)>(), 0);
+        // Giro 90°: (x, y) → (-y, x); origen de la bajante en (10000, 5000).
+        var plan = new List<SanitaryFixture> { F("M_Inodoro - Suspendido", 8650, 2000), F("Lavabo 600x450", 9200, 3350), F("Fregadero 2 senos", 50000, 50000) };
+        var fits = IsoPlanMatcher.FindAll(va, plan);
+        var stack = fits.FirstOrDefault()?.ToPlan(new P3(0, 0, -450));
+        check(fits.Count == 1 && fits[0].RotationDeg == 90 && !fits[0].Mirrored && fits[0].Pairs.Count == 2 && stack is { } s &&
+              Math.Abs(s.X - 10000) < 200 && Math.Abs(s.Y - 5000) < 200 && s.Z == -450,
+            $"Colocar solo: el isométrico encaja girado 90° sobre la planta por sus aparatos y su bajante cae en su sitio ({stack}, desvío {fits.FirstOrDefault()?.RmsMm:0} mm)");
+        plan.Add(F("M_Inodoro - Suspendido", 38650, 2000));
+        plan.Add(F("Lavabo 600x450", 39200, 3350));
+        fits = IsoPlanMatcher.FindAll(va, plan);
+        check(fits.Count == 2 && fits.All(f => f.RotationDeg == 90), $"Colocar solo: dos viviendas iguales en la planta → la red en las dos ({fits.Count})");
+        check(IsoPlanMatcher.FindAll(va, new List<SanitaryFixture> { F("Fregadero", 0, 0), F("Inodoro", 90000, 0) }).Count == 0,
+            "Colocar solo: si los aparatos de la planta no encajan, no se coloca (se pide el clic)");
+        check(IsoPlanMatcher.TypeOf("ISOMÉTRICO DE SANEAMIENTO FECAL - VIVIENDA TIPO 1A") == "TIPO 1A" && IsoPlanMatcher.TypeOf("ISOMÉTRICO - ZONA 1") is null,
+            "Colocar solo: el tipo de vivienda del título («TIPO 1A») separa viviendas con el mismo baño");
     }
 
     private static bool Near(P3 p, double x, double y, double z) => Math.Abs(p.X - x) < 2 && Math.Abs(p.Y - y) < 2 && Math.Abs(p.Z - z) < 2;
