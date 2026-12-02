@@ -32,6 +32,15 @@ En los planos de fontanería de viviendas (agua fría AF y caliente ACS):
 6. **Revit** (`MepBuilder.Drops.cs`): después de los tramos, el techo, las uniones y los accesorios, cada bajada se crea como tubería vertical del mismo tipo, sistema y diámetro, con codo o te. Si Revit no puede crear la pieza, se deshace solo esa bajada y se informa.
 7. **Informe**: apartado «BAJADAS A APARATOS» (aparato, servicio, altura y si es SUPUESTA, creadas y no creadas con el motivo) y la separación usada.
 
+## 3b. Ajustes tras la prueba en Revit (02-12-2026)
+
+Prueba del usuario en Revit 2027 con el plano real: separación correcta y 20 de 21 bajadas. Fallaban 2 tes y 2 codos y una te de bajada, todos junto a las bombas de calor, donde el CAD dibuja dos tuberías de la misma agua a 41–57 mm unidas por trocitos de ese tamaño (dos piezas pegadas, donde no caben).
+
+- `NetworkBuilder.StraightenJogs` (solo Tuberías, `PlanDefaults.MaxPipeJogMm` = 75): un escalón en Z (tramo corto entre dos paralelos que siguen en sentidos opuestos) se quita y el lado más corto, si acaba libre o sigue en la dirección del movimiento, se alinea con el otro y se une a él.
+- `NetworkBuilder.RemoveShortLinks`: un tramo de hasta 75 mm unido por sus dos extremos a otros de la misma capa (U pequeña, dos tes o dos codos pegados) se quita; los trocitos que quedan sueltos también. El usuario confirmó que esas U son errores del CAD.
+- `MepBuilder.BuildDrops`: si la te no cabe, se prueba a 120 y 240 mm a cada lado y, si la tubería acaba a menos de 400 mm, en su extremo con codo.
+- Resultado fuera de Revit con el plano real: 53 codos sin riesgo de 53 (antes 11 con riesgo).
+
 ## 4. Verificación
 
 - Fuera de Revit: pruebas con un plano sintético (aparatos con tomas dentro de un bloque de arquitectura, AF y ACS que se cruzan, una tubería que termina y otra que pasa, llaves rellenas) y con el plano real del usuario (sin guardar nada de él).
