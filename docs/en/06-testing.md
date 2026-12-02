@@ -27,10 +27,10 @@ Pass a scratch folder under `obj` so generated DWG/DXF files and slope reports d
 | `TrayTests.cs` | Cable-tray fittings |
 | `NetworkFittingTests.cs` | Fittings, gaps and accessories |
 | `CeilingTests.cs` | Ceiling-following profile |
-| `IsometricTests.cs` | From isometric: projection and its inverse, «z=», «h=», «%», «Ø» labels, stacks, fixtures, slopes, elevations and fittings of a synthetic isometric (`ejemplos/isometrico`) |
+| `IsometricTests.cs` | ISO-REV (pipes and ducts): projection and its inverse, «z=», «h=», «%», «Ø» labels, stacks, fixtures, slopes, elevations and fittings of synthetic drainage and duct isometrics (`ejemplos/isometrico`) |
 | `PipeOutlineTests.cs` | Double-line pipes exported from Revit (crossings, end-cap remnants, edge pairs, drawn fitting bodies) and risers drawn as circles |
 
-Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **602 checks passed, 0 failed** (2026-12-02).
+Fixtures: `codigo/samples/*.dxf` (synthetic tray/pipe/duct fitting cases) and `codigo/ejemplos/**` (synthetic slope and riser cases). The suite also generates its own CAD fixtures. Last recorded result: **609 checks passed, 0 failed** (2026-12-02).
 
 `tests/CadMepRevit.SlopeTests` is an older standalone slope test program, also in the solution.
 

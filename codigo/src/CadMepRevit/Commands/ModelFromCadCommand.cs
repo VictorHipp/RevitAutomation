@@ -734,7 +734,7 @@ public class ModelFromCadCommand : IExternalCommand
     }
 
     /// <summary>
-    /// CAD-REV · Desde isométrico: modela la red de un isométrico ya leído (<see cref="IsometricReader"/>) en
+    /// ISO-REV (Tuberías y Conductos): modela la red de un isométrico ya leído (<see cref="IsometricReader"/>) en
     /// <paramref name="level"/>, colocada con <paramref name="placement"/> (de mm locales del isométrico a pies del proyecto,
     /// solo planta: giro y posición; la cota la pone el nivel). <paramref name="pipes"/> son los tramos ya movidos (partes
     /// recolocadas con clic y trozos de bajante incluidos). Usa el mismo motor que el botón de la instalación: tipos,
@@ -785,11 +785,22 @@ public class ModelFromCadCommand : IExternalCommand
             var mid = new P3((seg.Start.X + seg.End.X) / 2 - plan.TranslationMm.X, (seg.Start.Y + seg.End.Y) / 2 - plan.TranslationMm.Y,
                 (seg.Start.Z + seg.End.Z) / 2 - plan.TranslationMm.Z);
             var source = pipes.Where(p => p.DiameterMm is not null).OrderBy(p => DistanceToSegment(mid, p.Start, p.End)).FirstOrDefault();
-            if (source is not null && DistanceToSegment(mid, source.Start, source.End) < 50)
-                plan.SegmentSizes[seg.Index] = (source.DiameterMm!.Value, null, "isométrico: " + source.SizeSource);
+            if (source is null || DistanceToSegment(mid, source.Start, source.End) >= 50) continue;
+            plan.SegmentSizes[seg.Index] = (source.DiameterMm!.Value, source.HeightMm, "isométrico: " + source.SizeSource);
+            // Conductos: redondo si el rótulo es «Ø», rectangular si es «ancho x alto».
+            if (view.Kind == MepKind.Conducto)
+            {
+                var shape = source.HeightMm is null ? ConnectorProfileType.Round : ConnectorProfileType.Rectangular;
+                var ductTypes = catalog.DuctTypesOf(shape);
+                if (ductTypes.Count > 0)
+                    plan.SegmentDuctTypes[seg.Index] = (ductTypes.FirstOrDefault(t => catalog.FittingWarning(t.Name, t.Id) is null) ?? ductTypes[0]).Id;
+                else
+                    notes.Add($"El proyecto no tiene tipos de conducto {(shape == ConnectorProfileType.Round ? "redondo" : "rectangular")}: " +
+                              "ese tramo usa el tipo de la capa. Cárguelo (Gestionar › Transferir normas de proyecto) y repita.");
+            }
         }
         // Material de los rótulos («PVC»): el tipo de tubería cuyo nombre lo lleva, si lo hay.
-        if (view.Material.Length > 0 && plan.Layers.TryGetValue(view.Layer, out var layerPlan) &&
+        if (view.Kind == MepKind.Tuberia && view.Material.Length > 0 && plan.Layers.TryGetValue(view.Layer, out var layerPlan) &&
             catalog.Types.TryGetValue(layerPlan.Kind, out var types) &&
             types.FirstOrDefault(t => t.Name.IndexOf(view.Material, StringComparison.OrdinalIgnoreCase) >= 0) is { } byMaterial)
         {
@@ -801,7 +812,7 @@ public class ModelFromCadCommand : IExternalCommand
             foreach (var seg in plan.Network.Segments) plan.SegmentPipeTypes[seg.Index] = byMaterial.Id;
             notes.Add($"Material de los rótulos «{view.Material}»: tipo de tubería «{byMaterial.Name}».");
         }
-        else if (view.Material.Length > 0)
+        else if (view.Kind == MepKind.Tuberia && view.Material.Length > 0)
             notes.Add($"Material de los rótulos «{view.Material}»: no hay ningún tipo de tubería con ese nombre; se usa «{catalog.Types.GetValueOrDefault(view.Kind)?.FirstOrDefault()?.Name}».");
 
         var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)

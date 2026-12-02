@@ -9,8 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 602 superadas, 0 fallidas (02-12-2026) | Fuera de Revit |
-| CAD-REV › Desde isométrico con un isométrico real de saneamiento de 3 viviendas tipo | Las 3 viviendas leídas en 3D: 21–23 tramos, 6 aparatos a su altura «h=», llegada a la bajante a −0,45, pendientes 2 %, Ø40–Ø110, dos bajantes en una de ellas; 10–13 codos y 3–5 tes por vivienda. En Revit, pendiente | Fuera de Revit (02-12-2026) |
+| Pruebas del motor (`CadMepRevit.Tests`) | 609 superadas, 0 fallidas (02-12-2026) | Fuera de Revit |
+| ISO-REV › Tuberías con un isométrico real de saneamiento de 3 viviendas tipo | Las 3 viviendas leídas en 3D: 21–23 tramos, 6 aparatos a su altura «h=», llegada a la bajante a −0,45, pendientes 2 %, Ø40–Ø110, dos bajantes en una de ellas; 10–13 codos y 3–5 tes por vivienda. En Revit, pendiente | Fuera de Revit (02-12-2026) |
 | Plano real de tuberías frigoríficas pegado como bloque (cubierta con 16 unidades exteriores) con el botón Tuberías | Antes «no hay nada que modele»; ahora 55 tramos y 39 codos con la medida de sus rótulos «3/8:5/8» y las 16 unidades exteriores. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | Plano pegado como bloque («A$C…», el que hace «Pegar como bloque» de AutoCAD): 7 planos de prueba metidos enteros en un bloque, tal cual y desplazado | Se leen y planifican igual que el plano suelto; en la comparación de planes solo cambian los pegados. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | CAD-REV › Luminarias con `ejemplos/luminarias/luminarias_dificiles.dxf`: paneles girados y con escala, lineal en simetría, aplique con la normal invertida, emergencia, interruptor, bloque dinámico estirado («*U23») y habitaciones tipo (una girada) | 14 colocados en su sitio (6 familias y 8 marcadores), incluidos el bloque dinámico y las 5 luminarias de las habitaciones | Dentro de Revit 2027.4 (29-11-2026) |
@@ -26,7 +26,7 @@ Estado a **25-11-2026** (versión 1.0.0).
 
 Las actualizaciones del 19-11-2026, 25-11-2026 y 27-11-2026 aún deben comprobarse dentro de Revit 2023–2027:
 
-- 02-12-2026: **CAD-REV › Desde isométrico** (botón nuevo): vista previa y giro, clics en las bajantes, uniones, pendientes, bajadas a los aparatos, repetición en varios niveles y bajante continua entre plantas. Compila en 2023–2027 y pasan las pruebas (602) y la comparación de planes; **sin probar dentro de Revit**. Detalle en `codigo/docs/ESPEC_DESDE_ISOMETRICO_2026-12-02.md`.
+- 02-12-2026: panel nuevo **ISO-REV** (Tuberías y Conductos; conductos probados solo con un isométrico sintético): vista previa y giro, clics en las bajantes, uniones, pendientes, bajadas a los aparatos, repetición en varios niveles y bajante continua entre plantas. Compila en 2023–2027 y pasan las pruebas (609) y la comparación de planes; **sin probar dentro de Revit**. Detalle en `codigo/docs/ESPEC_DESDE_ISOMETRICO_2026-12-02.md`.
 
 - Que la pestaña, los desplegables y las herramientas copiadas aparecen y funcionan en todas las versiones.
 - Creación real de codos, tes, cruces y reducciones; pendientes intactas tras recortar; aviso de los encuentros de cuatro tubos; cierre de huecos.
@@ -63,7 +63,7 @@ Revise `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados
 - Las alturas que no da la planta son `SUPUESTO` y hay que revisarlas.
 - Solo DWF 6 del espacio modelo (no DWFx).
 - En zonas muy densas (baños, junto a aparatos) pueden quedar sin unir algunos encuentros de 5 o 6 tubos; el informe los lista.
-- Desde isométrico: solo isométricos a 30° (no perspectiva caballera); no coloca aparatos ni el bote sifónico; los puntos donde llegan 3 o más tubos (bote, dos colectores al mismo punto de la bajante) quedan sin unir; dos bajantes sin unir entre sí necesitan un clic en cada una para su posición exacta.
+- ISO-REV: solo isométricos a 30° y a una línea (los conductos a doble línea aún no) (no perspectiva caballera); no coloca aparatos ni el bote sifónico; los puntos donde llegan 3 o más tubos (bote, dos colectores al mismo punto de la bajante) quedan sin unir; dos bajantes sin unir entre sí necesitan un clic en cada una para su posición exacta.
 
 ## 7.4 Posibles siguientes pasos
 

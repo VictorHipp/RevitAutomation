@@ -5,7 +5,7 @@ using WF = System.Windows.Forms;
 namespace CadMepRevit.Ui;
 
 /// <summary>
-/// «Desde isométrico»: qué isométrico del plano se modela (con lo que se ha leído de él), en qué niveles se repite y con
+/// ISO-REV: qué isométrico del plano se modela (con lo que se ha leído de él), en qué niveles se repite y con
 /// qué giro empieza la vista previa.
 /// </summary>
 internal sealed class IsometricForm : WF.Form
@@ -21,11 +21,11 @@ internal sealed class IsometricForm : WF.Form
     internal List<Level> SelectedLevels => _levels.CheckedIndices.Cast<int>().Select(i => _levelList[i]).ToList();
     internal double RotationDegrees => _rotation.SelectedIndex * 90.0;
 
-    internal IsometricForm(List<IsoView> views, List<Level> levels, ElementId activeLevel, string fileName)
+    internal IsometricForm(List<IsoView> views, List<Level> levels, ElementId activeLevel, string fileName, string title)
     {
         _isoViews = views;
         _levelList = levels;
-        Text = "CAD-REV · Desde isométrico · " + fileName;
+        Text = title + " · " + fileName;
         Width = 1000;
         Height = 640;
         StartPosition = WF.FormStartPosition.CenterScreen;
@@ -37,8 +37,8 @@ internal sealed class IsometricForm : WF.Form
             Dock = WF.DockStyle.Top,
             Height = 92,
             Padding = new WF.Padding(10),
-            Text = $"El plano tiene {views.Count} isométrico(s). Elija cuál modelar y en qué niveles. Después haga clic en la planta donde va su " +
-                   "bajante (verá una vista previa con «Girar 90°») y, si quiere, en las bajantes de las demás viviendas iguales; Esc termina.\n" +
+            Text = $"El plano tiene {views.Count} isométrico(s) de esta instalación. Elija cuál modelar y en qué niveles. Después haga clic en la planta donde va su " +
+                   "bajante o montante (verá una vista previa con «Girar 90°») y, si quiere, en los de las demás viviendas o zonas iguales; Esc termina.\n" +
                    "Las cotas salen de los textos del isométrico («z=», «h=», «2 %», «Ø»): las alturas son respecto al suelo de cada nivel."
         };
 
@@ -97,7 +97,7 @@ internal sealed class IsometricForm : WF.Form
         var lines = new List<string>
         {
             $"Capa: {v.Layer} ({MepKinds.Label(v.Kind)}{(v.Gravity ? ", por gravedad: pendiente hacia la bajante" : "")})" + (v.Material.Length > 0 ? $"; material {v.Material}" : ""),
-            $"Tramos: {v.Pipes.Count} ({v.TotalLengthMm / 1000:0.00} m); diámetros: {string.Join(", ", v.Pipes.Select(p => p.DiameterMm).Where(d => d is not null).Distinct().OrderBy(d => d).Select(d => $"Ø{d:0}"))}",
+            $"Tramos: {v.Pipes.Count} ({v.TotalLengthMm / 1000:0.00} m); medidas: {string.Join(", ", v.Pipes.Where(p => p.DiameterMm is not null).Select(p => p.HeightMm is double h ? $"{p.DiameterMm:0}x{h:0}" : $"Ø{p.DiameterMm:0}").Distinct().OrderBy(s => s))}",
             "Bajantes: " + (v.HasStack ? string.Join(", ", v.Stacks.Select(s => $"{s.Name} Ø{s.DiameterMm?.ToString("0") ?? "?"} (llegada a {s.Point.Z:0} mm){(s.PositionEstimated ? ", posición a fijar con un clic" : "")}")) : "ninguna (se coloca por la salida)"),
         };
         lines.AddRange(v.Fixtures.Select(f => $"Aparato {f.Name}: Ø{f.DiameterMm?.ToString("0") ?? "?"}, desagüe a {f.Point.Z:0} mm"));

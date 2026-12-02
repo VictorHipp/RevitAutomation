@@ -10,7 +10,8 @@ using WF = System.Windows.Forms;
 namespace CadMepRevit.Commands;
 
 /// <summary>
-/// CAD-REV · Desde isométrico: modela en Revit la red dibujada en un isométrico CAD (saneamiento, fontanería, conductos…).
+/// ISO-REV (botones Tuberías y Conductos): modela en Revit la red dibujada en un isométrico CAD. Cada botón lee solo las
+/// capas de su instalación (<see cref="Kind"/>).
 /// <list type="number">
 /// <item>Se elige el DWG/DXF; <see cref="IsometricReader"/> encuentra sus isométricos y los pasa a 3D (los textos
 /// mandan: «z=», «h=», «Ø», «%»).</item>
@@ -25,7 +26,11 @@ namespace CadMepRevit.Commands;
 [Regeneration(RegenerationOption.Manual)]
 public class IsometricCommand : IExternalCommand
 {
-    private const string Title = "CAD-REV · Desde isométrico";
+    /// <summary>Qué modela este botón: Tuberías (por defecto) o Conductos. Solo se leen las capas de esa instalación.</summary>
+    protected virtual MepKind Kind => MepKind.Tuberia;
+
+    private string Title => "ISO-REV · " + (Kind == MepKind.Conducto ? "Conductos" : "Tuberías");
+    private string Plural => Kind == MepKind.Conducto ? "conductos" : "tuberías";
     private static string? _lastFolder;
     private static readonly ObjectSnapTypes Snaps = ObjectSnapTypes.Endpoints | ObjectSnapTypes.Intersections | ObjectSnapTypes.Centers |
                                                     ObjectSnapTypes.Midpoints | ObjectSnapTypes.Nearest | ObjectSnapTypes.Quadrants;
@@ -56,13 +61,13 @@ public class IsometricCommand : IExternalCommand
                 "Ábralo en AutoCAD y guárdelo como DXF (Archivo › Guardar como › DXF de AutoCAD), y vuelva a pulsar el botón eligiendo el DXF.");
             return Result.Cancelled;
         }
-        var views = IsometricReader.Read(drawing);
+        var views = IsometricReader.Read(drawing, k => k == Kind);
         if (views.Count == 0)
         {
-            Messages.Info("No se ha encontrado ningún isométrico en el plano.",
-                "Se buscan líneas de instalaciones (capas de tuberías, saneamiento, fontanería, conductos…) dibujadas en isométrico: " +
-                "horizontales a 30° y 150° y verticales a 90°. Compruebe que la red está en esas capas y no dentro de un bloque de otra capa, " +
-                "o use los botones Tuberías / Conductos si el plano es una planta.");
+            Messages.Info($"No se ha encontrado ningún isométrico de {Plural} en el plano.",
+                $"Se buscan líneas en capas de {Plural} ({(Kind == MepKind.Conducto ? "conductos, clima, ventilación, extracción…" : "tuberías, saneamiento, fontanería, AF, ACS…")}) " +
+                "dibujadas en isométrico: horizontales a 30° y 150° y verticales a 90°. Compruebe que la red está en esas capas y no dentro de un bloque de otra capa; " +
+                $"si es de la otra instalación, use el otro botón de ISO-REV; si el plano es una planta, use CAD-REV.");
             return Result.Cancelled;
         }
 
@@ -71,7 +76,7 @@ public class IsometricCommand : IExternalCommand
         IsoView view;
         List<Level> chosenLevels;
         double rotation;
-        using (var form = new IsometricForm(views, levels, planView.GenLevel.Id, Path.GetFileName(path)))
+        using (var form = new IsometricForm(views, levels, planView.GenLevel.Id, Path.GetFileName(path), Title))
         {
             if (form.ShowDialog() != WF.DialogResult.OK || form.SelectedView is null) return Result.Cancelled;
             view = form.SelectedView;
@@ -82,7 +87,7 @@ public class IsometricCommand : IExternalCommand
 
         // 3 · Colocar (una o varias viviendas iguales) y modelar.
         var log = new StringBuilder();
-        log.AppendLine("CAD-REV · DESDE ISOMÉTRICO");
+        log.AppendLine(Title.ToUpperInvariant());
         log.AppendLine($"Fecha: {DateTime.Now:yyyy-MM-dd HH:mm}");
         log.AppendLine($"Plano: {Path.GetFileName(path)}");
         log.AppendLine($"Isométrico: {view.Title}");
@@ -100,7 +105,9 @@ public class IsometricCommand : IExternalCommand
         log.AppendLine();
 
         int placed = 0, failures = 0;
-        string anchorName = view.Parts.FirstOrDefault(p => !p.Estimated)?.AnchorName ?? "la salida";
+        string anchorName = view.Parts.FirstOrDefault(p => !p.Estimated)?.AnchorName ?? "salida";
+        string anchorWhat = view.HasStack ? (Kind == MepKind.Conducto ? "el montante" : "la bajante") + " " + anchorName
+            : "el punto de referencia (la cota «z=» o el punto más bajo del isométrico)";
         using var group = new TransactionGroup(doc, Title);
         group.Start();
         try
@@ -111,12 +118,12 @@ public class IsometricCommand : IExternalCommand
                 try
                 {
                     anchor = uidoc.Selection.PickPoint(Snaps,
-                        $"{Title}: clic donde va la bajante {anchorName} de «{Short(view.Title)}» ({placed} colocadas; Esc termina).");
+                        $"{Title}: clic donde va {anchorWhat} de «{Short(view.Title)}» ({placed} colocadas; Esc termina).");
                 }
                 catch (Autodesk.Revit.Exceptions.OperationCanceledException) { break; }
 
                 // Vista previa en planta con «Girar 90°».
-                var choice = PreviewLoop(doc, uidoc, planView, view, anchor, ref rotation);
+                var choice = PreviewLoop(doc, uidoc, planView, view, anchor, ref rotation, Title);
                 if (choice == PreviewChoice.Skip) continue;
                 if (choice == PreviewChoice.Stop) break;
                 var placement = Placement(anchor, rotation);
@@ -127,7 +134,7 @@ public class IsometricCommand : IExternalCommand
                 {
                     try
                     {
-                        var q = uidoc.Selection.PickPoint(Snaps, $"{Title}: clic en la bajante {part.AnchorName} (Esc: dejarla donde la estima el isométrico).");
+                        var q = uidoc.Selection.PickPoint(Snaps, $"{Title}: clic en {part.AnchorName} (Esc: dejarla donde la estima el isométrico).");
                         var local = placement.Inverse.OfPoint(new XYZ(q.X, q.Y, 0));
                         shifts[part.Index] = new P3(local.X * 304.8 - part.Anchor.X, local.Y * 304.8 - part.Anchor.Y, 0);
                     }
@@ -141,7 +148,7 @@ public class IsometricCommand : IExternalCommand
                 {
                     double? storey = StoreyMm(levels, level);
                     var pipes = Shifted(view.Pipes.Concat(view.StackPieces(storey ?? 3000)), shifts).ToList();
-                    log.AppendLine($"COLOCACIÓN {placed + 1} · nivel {level.Name} · bajante {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro {rotation:0}°");
+                    log.AppendLine($"COLOCACIÓN {placed + 1} · nivel {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro {rotation:0}°");
                     if (storey is null && view.HasStack)
                         log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
                     var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, placement, path);
@@ -163,9 +170,10 @@ public class IsometricCommand : IExternalCommand
         }
 
         string file = SaveReport(log.ToString());
-        Messages.Info($"{placed} viviendas colocadas en {chosenLevels.Count} nivel(es) desde «{Short(view.Title)}».",
+        Messages.Info($"{placed} colocaciones en {chosenLevels.Count} nivel(es) desde «{Short(view.Title)}».",
             (failures > 0 ? $"En {failures} casos Revit no pudo crearlo todo: vea el informe. " : "") +
-            "Revise en 3D las pendientes, las bajadas a los aparatos y las uniones. Ctrl+Z lo deshace todo.\n\nInforme: " + file,
+            "Revise en 3D " + (Kind == MepKind.Conducto ? "las cotas, las medidas y las uniones" : "las pendientes, las bajadas a los aparatos y las uniones") +
+            ". Ctrl+Z lo deshace todo.\n\nInforme: " + file,
             log.ToString());
         return Result.Succeeded;
     }
@@ -175,7 +183,7 @@ public class IsometricCommand : IExternalCommand
     private enum PreviewChoice { Accept, Skip, Stop }
 
     /// <summary>Dibuja la red en planta (líneas de detalle temporales) y pregunta; «Girar 90°» repite con otro giro.</summary>
-    private static PreviewChoice PreviewLoop(Document doc, UIDocument uidoc, ViewPlan planView, IsoView view, XYZ anchor, ref double rotation)
+    private static PreviewChoice PreviewLoop(Document doc, UIDocument uidoc, ViewPlan planView, IsoView view, XYZ anchor, ref double rotation, string Title)
     {
         double z = planView.GenLevel.ProjectElevation;
         while (true)

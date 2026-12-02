@@ -78,7 +78,16 @@ public sealed class RevitAutomationApplication : IExternalApplication
             var cadRevCommands = new[] { typeof(Commands.CadRev.CadRevPipesCommand), typeof(Commands.CadRev.CadRevDuctsCommand),
                 typeof(Commands.CadRev.CadRevTraysCommand), typeof(Commands.CadRev.CadRevLightingCommand), typeof(Commands.CadRev.CadRevEquipmentCommand) };
             foreach (var b in CadRevRibbon.Buttons(asm, cadRevCommands, typeof(Commands.CadRev.CadRevAvailability).FullName!)) cad.AddPushButton(b);
-            cad.AddPushButton(CadRevRibbon.IsometricButton(asm, typeof(Commands.CadRev.CadRevIsometricCommand), typeof(Commands.CadRev.CadRevAvailability).FullName!));
+
+            // 1b · ISO-REV: del isométrico CAD a Revit (tuberías y conductos), colocado con un clic en su bajante o montante.
+            var isoPanel = application.CreateRibbonPanel(TabName, CadRevRibbon.IsoRevName);
+            var iso = Menu(isoPanel, "RevitAutomation_IsoRev", CadRevRibbon.IsoRevName,
+                "Del isométrico CAD (DWG/DXF) a Revit: tuberías o conductos en 3D con las medidas, pendientes y cotas de sus textos. " +
+                "Se coloca con un clic en la bajante o montante y se repite en las viviendas o zonas iguales y en varios niveles.");
+            iso.Image = CadRevRibbon.Icon("ISO", System.Windows.Media.Color.FromRgb(0x0E, 0x8A, 0x6B), 16);
+            iso.LargeImage = CadRevRibbon.Icon("ISO", System.Windows.Media.Color.FromRgb(0x0E, 0x8A, 0x6B), 32);
+            foreach (var b in CadRevRibbon.IsoRevButtons(asm, new[] { typeof(Commands.CadRev.IsoRevPipesCommand), typeof(Commands.CadRev.IsoRevDuctsCommand) },
+                         typeof(Commands.CadRev.CadRevAvailability).FullName!)) iso.AddPushButton(b);
 
             // 2 · Instalaciones: salas técnicas (desplegable propio) y herramientas de fontanería.
             var installPanel = application.CreateRibbonPanel(TabName, "Instalaciones");

@@ -34,10 +34,15 @@ public sealed class CadRevLightingCommand : ModelFromCadCommand { protected over
 [Regeneration(RegenerationOption.Manual)]
 public sealed class CadRevEquipmentCommand : ModelFromCadCommand { protected override ModelScope? Scope => ModelScope.EquiposPci; }
 
-/// <summary>CAD-REV · Desde isométrico: la red de un isométrico CAD, colocada con un clic en su bajante.</summary>
+/// <summary>ISO-REV · Tuberías: la red de tuberías de un isométrico CAD, colocada con un clic en su bajante.</summary>
 [Transaction(TransactionMode.Manual)]
 [Regeneration(RegenerationOption.Manual)]
-public sealed class CadRevIsometricCommand : IsometricCommand { }
+public sealed class IsoRevPipesCommand : IsometricCommand { protected override MepKind Kind => MepKind.Tuberia; }
+
+/// <summary>ISO-REV · Conductos: la red de conductos de un isométrico CAD, colocada con un clic en su montante o punto de referencia.</summary>
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class IsoRevDuctsCommand : IsometricCommand { protected override MepKind Kind => MepKind.Conducto; }
 
 /// <summary>Los botones de CAD-REV solo se activan con un proyecto abierto (no en el editor de familias).</summary>
 public sealed class CadRevAvailability : IExternalCommandAvailability

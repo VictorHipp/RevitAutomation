@@ -154,6 +154,89 @@ public static class IsometricTests
             $"Vivienda B sin «z=»: la altura sale del «h=0,50» del fregadero y el dibujo (llegada a -440 con el 2 %) ({vb.Stacks.FirstOrDefault()}, {sink?.Point})");
         check(vb.Assumed.Any(s => s.Contains("z=")) && vb.Assumed.Any(s => s.Contains("2 % SUPUESTO")),
             "Vivienda B: el informe dice que no hay cota «z=», de dónde sale la altura y que la pendiente (sin rótulo) es un 2 % SUPUESTO");
+        RunDucts(check, folder);
+    }
+
+    /// <summary>
+    /// Isométrico de conductos (montante M-1, conducto 400x300, ramal Ø250 y bajada a un difusor) en el mismo plano que un
+    /// isométrico de saneamiento: cada botón de ISO-REV lee solo lo suyo. Escribe «isometrico_conductos.dxf».
+    /// </summary>
+    public static string WriteDucts(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var doc = new CadDocument();
+        doc.Header.InsUnits = ACadSharp.Types.Units.UnitsType.Millimeters;
+        var ducts = new Layer("CONDUCTOS IMPULSION"); var riser = new Layer("CONDUCTOS MONTANTE"); var pipes = new Layer("SANEAMIENTO RESIDUALES");
+        var labels = new Layer("ROTULOS-ISO");
+        foreach (var l in new[] { ducts, riser, pipes, labels }) doc.Layers.Add(l);
+        (double U, double V) P((double U, double V) at, double x, double y, double z)
+        {
+            var (u, v) = IsometricReader.Project(new P3(x, y, z));
+            return (at.U + u, at.V + v);
+        }
+        void Iso(Layer layer, (double U, double V) at, (double X, double Y, double Z) a, (double X, double Y, double Z) b)
+        {
+            var p = P(at, a.X, a.Y, a.Z); var q = P(at, b.X, b.Y, b.Z);
+            doc.Entities.Add(new Line { Layer = layer, StartPoint = new XYZ(p.U, p.V, 0), EndPoint = new XYZ(q.U, q.V, 0) });
+        }
+        void Text(string value, (double U, double V) at, double rotation = 0) =>
+            doc.Entities.Add(new TextEntity { Layer = labels, Value = value, InsertPoint = new XYZ(at.U, at.V, 0), Height = 60, Rotation = rotation });
+
+        var c = (U: 0.0, V: 0.0);
+        Iso(riser, c, (0, 0, 0), (0, 0, 3000));
+        Iso(ducts, c, (0, 0, 2800), (2000, 0, 2800));
+        Iso(ducts, c, (2000, 0, 2800), (4000, 0, 2800));
+        Iso(ducts, c, (2000, 0, 2800), (2000, 2000, 2800));
+        Iso(ducts, c, (2000, 2000, 2800), (2000, 2000, 2500));
+        var m1 = P(c, 1000, 0, 2800); Text("400x300", (m1.U - 100, m1.V + 60), 30);
+        var m3 = P(c, 3000, 0, 2800); Text("400x300", (m3.U - 100, m3.V + 60), 30);
+        var m2 = P(c, 2000, 1000, 2800); Text("Ø250", (m2.U + 40, m2.V + 60), 150);
+        var top = P(c, 2000, 2000, 2500);
+        doc.Entities.Add(new Line { Layer = labels, StartPoint = new XYZ(top.U, top.V, 0), EndPoint = new XYZ(top.U - 400, top.V - 300, 0) });
+        Text("h=2,50 m", (top.U - 400, top.V - 300));
+        Text("DIFUSOR", (top.U - 400, top.V - 300 + 90));
+        var arrival = P(c, 0, 0, 2800); Text("z=2,80", (arrival.U + 80, arrival.V - 80));
+        Text("M-1  600x400", (arrival.U + 150, arrival.V + 500));
+        Text("ISOMÉTRICO DE CLIMATIZACIÓN - ZONA 1", (c.U - 2000, c.V - 1500));
+
+        // Saneamiento en el mismo plano (el botón Conductos no debe leerlo).
+        var s = (U: 15000.0, V: 0.0);
+        Iso(pipes, s, (0, 0, -400), (-2000, 0, -400));
+        Iso(pipes, s, (-2000, 0, -400), (-2000, 0, 0));
+        Text("ISOMÉTRICO DE SANEAMIENTO - ASEO", (s.U - 2000, s.V - 1500));
+
+        string file = Path.Combine(folder, "isometrico_conductos.dxf");
+        using (var w = new DxfWriter(file, doc, false)) w.Write();
+        return file;
+    }
+
+    public static void RunDucts(Action<bool, string> check, string folder)
+    {
+        check(IsometricReader.ParseRect("400x300") == (400, 300) && IsometricReader.ParseRect("CONDUCTO 1200 × 400 mm") == (1200, 400) &&
+              IsometricReader.ParseRect("h=2,50 m") is null && IsometricReader.ParseRect("Ø250") is null,
+            "ISO-REV: medidas de conducto «400x300» y «1200 × 400»; «h=» y «Ø» no son ancho x alto");
+        var drawing = CadReader.Read(WriteDucts(folder));
+        var ductViews = IsometricReader.Read(drawing, k => k == MepKind.Conducto);
+        var pipeViews = IsometricReader.Read(drawing, k => k == MepKind.Tuberia);
+        check(ductViews.Count == 1 && ductViews[0].Title.EndsWith("ZONA 1") && pipeViews.Count == 1 && pipeViews[0].Title.EndsWith("ASEO"),
+            $"ISO-REV: el botón Conductos solo ve el isométrico de clima y Tuberías solo el de saneamiento " +
+            $"({string.Join(" | ", ductViews.Select(v => v.Title))} / {string.Join(" | ", pipeViews.Select(v => v.Title))})");
+        if (ductViews.Count != 1) return;
+        var v = ductViews[0];
+        check(v.Kind == MepKind.Conducto && !v.Gravity && v.Pipes.All(p => p.SlopeRatio == 0) && v.Stacks.Count == 1 && v.Stacks[0].Name == "M-1"
+              && Math.Abs(v.Stacks[0].Point.Z - 2800) < 1,
+            $"ISO-REV conductos: sin pendiente; montante M-1 con la llegada a 2800 mm («z=2,80») ({string.Join(", ", v.Stacks)})");
+        bool Has(double x1, double y1, double z1, double x2, double y2, double z2, double w, double? h) => v.Pipes.Any(q =>
+            (Near(q.Start, x1, y1, z1) && Near(q.End, x2, y2, z2) || Near(q.End, x1, y1, z1) && Near(q.Start, x2, y2, z2)) && q.DiameterMm == w && q.HeightMm == h);
+        check(Has(0, 0, 2800, 2000, 0, 2800, 400, 300) && Has(2000, 0, 2800, 4000, 0, 2800, 400, 300),
+            "ISO-REV conductos: el principal 400x300, horizontal a 2800 mm");
+        check(Has(2000, 0, 2800, 2000, 2000, 2800, 250, null) && Has(2000, 2000, 2800, 2000, 2000, 2500, 250, null),
+            "ISO-REV conductos: el ramal Ø250 (redondo) y su bajada hasta el difusor a h=2,50");
+        var diffuser = v.Fixtures.FirstOrDefault();
+        check(diffuser is not null && diffuser.Name == "DIFUSOR" && Near(diffuser.Point, 2000, 2000, 2500),
+            $"ISO-REV conductos: difusor al final de la bajada (extremo de abajo) a 2500 mm ({diffuser?.Point})");
+        var pieces = v.StackPieces(3000);
+        check(pieces.Count == 1 && pieces[0].IsStack, "ISO-REV conductos: el montante se modela en la planta");
     }
 
     private static bool Near(P3 p, double x, double y, double z) => Math.Abs(p.X - x) < 2 && Math.Abs(p.Y - y) < 2 && Math.Abs(p.Z - z) < 2;

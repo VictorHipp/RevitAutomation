@@ -6,8 +6,11 @@ namespace CadMepRevit.Core;
 /// <summary>
 /// Un tramo sacado del isométrico, ya en 3D (mm): XY respecto a la bajante principal y Z respecto al suelo del nivel.
 /// <paramref name="Part"/>: trozo del isométrico al que pertenece (los trozos sin unir se pueden recolocar con un clic).
+/// <paramref name="DiameterMm"/> es el diámetro o, en conductos rectangulares, el ancho; <paramref name="HeightMm"/> el alto
+/// (null = redondo).
 /// </summary>
-public sealed record IsoPipe(string Layer, P3 Start, P3 End, double? DiameterMm, string SizeSource, double SlopeRatio, bool IsStack, int Part = 0)
+public sealed record IsoPipe(string Layer, P3 Start, P3 End, double? DiameterMm, string SizeSource, double SlopeRatio, bool IsStack, int Part = 0,
+    double? HeightMm = null)
 {
     public double Length => Start.DistanceTo(End);
     public bool IsVertical => Math.Abs(End.Z - Start.Z) > 0.99 * Length && Length > 0;
@@ -17,7 +20,7 @@ public sealed record IsoPipe(string Layer, P3 Start, P3 End, double? DiameterMm,
 public sealed record IsoFixture(string Name, P3 Point, double? DiameterMm, double? HeightMm, string Text, int Part = 0);
 
 /// <summary>Una bajante (o montante) dibujada: XY local y, en Z, la llegada más baja de la red.</summary>
-public sealed record IsoStack(string Name, int Part, P3 Point, double? DiameterMm, bool PositionEstimated);
+public sealed record IsoStack(string Name, int Part, P3 Point, double? DiameterMm, bool PositionEstimated, double? HeightMm = null);
 
 /// <summary>
 /// Un trozo del isométrico sin unir a los demás. <paramref name="Anchor"/> es su bajante (o su salida): la principal está
@@ -62,7 +65,8 @@ public sealed class IsoView
         double below = IsometricReader.StackBelowArrivalMm;
         return storeyMm <= 0 ? new List<IsoPipe>() : Stacks.Select(s => new IsoPipe(Layer, new P3(s.Point.X, s.Point.Y, s.Point.Z - below),
             new P3(s.Point.X, s.Point.Y, s.Point.Z - below + storeyMm),
-            s.DiameterMm ?? largest, s.DiameterMm is null ? "SUPUESTO (el mayor de la red)" : "rótulo de la bajante", 0, true, s.Part)).ToList();
+            s.DiameterMm ?? largest, s.DiameterMm is null ? "SUPUESTO (el mayor de la red)" : "su rótulo", 0, true, s.Part,
+            s.DiameterMm is null ? Pipes.Where(p => p.DiameterMm == largest).Select(p => p.HeightMm).FirstOrDefault() : s.HeightMm)).ToList();
     }
 }
 
@@ -94,12 +98,15 @@ public static class IsometricReader
     public const double DefaultDiameterMm = 50;
 
     private static readonly Regex Diameter = new(@"(?:Ø|∅|ø|DN|D\s*=)\s*(\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase);
+    /// <summary>Medida de conducto rectangular «400x300», «400 × 300» (ancho x alto, mm).</summary>
+    private static readonly Regex RectSize = new(@"(?<![\d.,])(\d{2,4})\s*[xX×]\s*(\d{2,4})(?!\d)");
     private static readonly Regex Slope = new(@"(\d+(?:[.,]\d+)?)\s*(%|‰)");
     private static readonly Regex HeightLabel = new(@"(?<![A-Za-z])h\s*=\s*(-?\d+(?:[.,]\d+)?)\s*(mm|cm|m)?", RegexOptions.IgnoreCase);
     private static readonly Regex Elevation = new(@"(?<![A-Za-z])z\s*=\s*(-?\d+(?:[.,]\d+)?)\s*(mm|cm|m)?", RegexOptions.IgnoreCase);
     private static readonly Regex Title = new(@"ISOM[EÉ]TRIC", RegexOptions.IgnoreCase);
     private static readonly Regex StackLayer = new(@"VERTICAL|BAJANTE|MONTANTE|STACK|RISER|COLUMNA", RegexOptions.IgnoreCase);
-    private static readonly Regex StackName = new(@"(?<![A-Z0-9])(B[A-Z]{0,3}\s*-?\s*\d+|BAJANTE[^Ø]*|MONTANTE[^Ø]*)", RegexOptions.IgnoreCase);
+    /// <summary>Nombre de bajante o montante: «BF-1», «BP2», «M-1», «MT-3», «BAJANTE …», «MONTANTE …», «SHUNT …».</summary>
+    private static readonly Regex StackName = new(@"(?<![A-Z0-9])(B[A-Z]{0,3}\s*-?\s*\d+|M[A-Z]{0,2}\s*-\s*\d+|BAJANTE[^Ø\d]*\d*|MONTANTE[^Ø\d]*\d*|SHUNT[^Ø\d]*\d*)", RegexOptions.IgnoreCase);
     private static readonly Regex Materials = new(@"(?<![A-Z])(PVC|PP|PPR|PE|PEX|PEAD|COBRE|CU|MULTICAPA|ACERO|FUNDICI[OÓ]N|HIERRO)(?![A-Z])", RegexOptions.IgnoreCase);
     private static readonly Regex GravityWords = new(@"SANEAM|FECAL|PLUVIAL|RESIDUAL|DRENAJ|DESAG|BAJANTE|SEWER|DRAIN|SANITAR", RegexOptions.IgnoreCase);
 
@@ -157,6 +164,13 @@ public static class IsometricReader
         return m.Success ? double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture) : null;
     }
 
+    /// <summary>Ancho y alto de un rótulo «400x300» (mm), o null.</summary>
+    public static (double Width, double Height)? ParseRect(string text)
+    {
+        var m = RectSize.Match(text);
+        return m.Success ? (double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)) : null;
+    }
+
     public static double? ParseSlope(string text)
     {
         var m = Slope.Match(text);
@@ -176,17 +190,23 @@ public static class IsometricReader
         public bool Stack;
         public int Run = -1;
         public double? Diameter;
+        /// <summary>Alto de un conducto rectangular (null = redondo o tubería).</summary>
+        public double? Height;
         public string SizeSource = "";
         public double? Slope;
         public double Length2D;
     }
 
-    /// <summary>Lee todos los isométricos del dibujo. Las plantas (líneas a 0° y 90°) se ignoran.</summary>
-    public static List<IsoView> Read(CadDrawing drawing)
+    /// <summary>
+    /// Lee todos los isométricos del dibujo. Las plantas (líneas a 0° y 90°) se ignoran. <paramref name="accept"/> dice qué
+    /// instalaciones se leen (el botón Tuberías solo las capas de tubería; Conductos solo las de conducto); null = todas.
+    /// </summary>
+    public static List<IsoView> Read(CadDrawing drawing, Func<MepKind, bool>? accept = null)
     {
         double k = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
         double tol = Math.Max(2.0, 10.0 / k);   // 10 mm en unidades del dibujo
-        var runLayers = drawing.Segments.Where(s => MepKinds.Suggest(s.Layer) is not (MepKind.NoImportar or MepKind.Muro)).ToList();
+        var runLayers = drawing.Segments.Where(s => MepKinds.Suggest(s.Layer) is var kind && kind is not (MepKind.NoImportar or MepKind.Muro) &&
+                                                    (accept is null || accept(kind))).ToList();
 
         // 1 · Tramos del papel partidos donde otro acaba en su interior (uniones en T) y nudos fusionados.
         var lines = runLayers.Select(s => new Line2((s.Start.X, s.Start.Y), (s.End.X, s.End.Y), s.Layer, s.EntityIndex)).Where(l => Dist(l.A, l.B) > tol)
@@ -314,7 +334,8 @@ public static class IsometricReader
         var texts = drawing.Texts.Where(t => t.Center.X >= minX - margin && t.Center.X <= maxX + margin &&
                                              t.Center.Y >= minY - margin && t.Center.Y <= maxY + margin).ToList();
         double textH = texts.Where(t => t.Height > 0).Select(t => t.Height).DefaultIfEmpty(50 / k).Average();
-        view.Gravity = GravityWords.IsMatch(view.Layer) || texts.Any(t => Slope.IsMatch(t.Value) && Diameter.IsMatch(t.Value));
+        // Solo las tuberías van por gravedad (saneamiento, pluviales); los conductos no llevan pendiente.
+        view.Gravity = view.Kind == MepKind.Tuberia && (GravityWords.IsMatch(view.Layer) || texts.Any(t => Slope.IsMatch(t.Value) && Diameter.IsMatch(t.Value)));
 
         var adjacency = nodeSet.ToDictionary(n => n, _ => new List<int>());
         foreach (int e in edgeIds) { adjacency[edges[e].A].Add(e); adjacency[edges[e].B].Add(e); }
@@ -340,7 +361,7 @@ public static class IsometricReader
         var partOf = new Dictionary<int, int>();
         for (int p = 0; p < comps.Count; p++) foreach (int n in components[comps[p]]) partOf[n] = p;
         var partEdges = comps.Select(c => componentEdges[c]).ToList();
-        var stacks = new List<(int Part, List<int> Edges, string Name, double? Diameter, int Arrival)>();
+        var stacks = new List<(int Part, List<int> Edges, string Name, double? Diameter, int Arrival, double? Height)>();
         for (int p = 0; p < comps.Count; p++)
         {
             var se = partEdges[p].Where(e => edges[e].Stack).ToList();
@@ -351,7 +372,7 @@ public static class IsometricReader
                 var sn = ge.SelectMany(e => new[] { edges[e].A, edges[e].B }).ToHashSet();
                 var arrivals = sn.Where(n => adjacency[n].Any(e => !edges[e].Stack)).ToList();
                 int arrival = (arrivals.Count > 0 ? arrivals : sn.ToList()).OrderBy(n => nodes[n].Y).First();
-                stacks.Add((p, ge, "", null, arrival));
+                stacks.Add((p, ge, "", null, arrival, null));
             }
         }
         // Nombre y Ø de cada bajante: el rótulo «BF-1 Ø110» más cercano que no tenga ya otra (el papel suele ponerlo lejos).
@@ -361,8 +382,9 @@ public static class IsometricReader
             var s = stacks[i];
             var label = freeLabels.OrderBy(t => s.Edges.Min(e => StackTextDistance(t, e))).FirstOrDefault();
             if (label is not null) freeLabels.Remove(label);
-            stacks[i] = (s.Part, s.Edges, label is not null ? Clean(StackName.Match(label.Value).Value) : $"Bajante {i + 1}",
-                label is not null ? ParseDiameter(label.Value) : null, s.Arrival);
+            var rect = label is not null ? ParseRect(label.Value) : null;
+            stacks[i] = (s.Part, s.Edges, label is not null ? Clean(StackName.Match(label.Value).Value) : (view.Kind == MepKind.Conducto ? "Montante " : "Bajante ") + (i + 1),
+                rect?.Width ?? (label is not null ? ParseDiameter(label.Value) : null), s.Arrival, rect?.Height);
         }
         // Parte principal: la de la bajante con el número más bajo («BF-1»), o la más larga.
         int StackNumber(string name) => Regex.Match(name, @"\d+") is { Success: true } m ? int.Parse(m.Value, CultureInfo.InvariantCulture) : 999;
@@ -448,7 +470,8 @@ public static class IsometricReader
             runs.Add(run);
         }
         var materials = new List<string>();
-        var runLabels = texts.Where(t => (Diameter.IsMatch(t.Value) || Slope.IsMatch(t.Value)) && !HeightLabel.IsMatch(t.Value) && !StackName.IsMatch(t.Value)).ToList();
+        var runLabels = texts.Where(t => (Diameter.IsMatch(t.Value) || RectSize.IsMatch(t.Value) || Slope.IsMatch(t.Value)) &&
+                                         !HeightLabel.IsMatch(t.Value) && !StackName.IsMatch(t.Value)).ToList();
         foreach (var t in runLabels)
         {
             var c = (t.Center.X, t.Center.Y);
@@ -458,7 +481,8 @@ public static class IsometricReader
             if (best < 0 || SegmentDistance(c, nodes[edges[best].A], nodes[edges[best].B]) > 10 * textH) continue;
             foreach (int e in runs[edges[best].Run])
             {
-                if (ParseDiameter(t.Value) is double d) { edges[e].Diameter = d; edges[e].SizeSource = "rótulo «" + Clean(t.Value) + "»"; }
+                if (ParseRect(t.Value) is { } r) { edges[e].Diameter = r.Width; edges[e].Height = r.Height; edges[e].SizeSource = "rótulo «" + Clean(t.Value) + "»"; }
+                else if (ParseDiameter(t.Value) is double d) { edges[e].Diameter = d; edges[e].Height = null; edges[e].SizeSource = "rótulo «" + Clean(t.Value) + "»"; }
                 if (ParseSlope(t.Value) is double s) edges[e].Slope = s;
             }
             if (Materials.Match(t.Value) is { Success: true } mm) materials.Add(mm.Value.ToUpperInvariant());
@@ -466,8 +490,9 @@ public static class IsometricReader
         view.Material = materials.GroupBy(m => m).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? "";
 
         // ---- 3 · Aparatos: rótulos con «h=», con su nombre encima, unidos por su directriz al extremo alto de su bajada.
+        // Extremo libre de una vertical: arriba en tuberías (desagüe o toma del aparato); en conductos también abajo (rejilla, difusor).
         var freeTops = nodeSet.Where(n => adjacency[n].Count == 1 && edges[adjacency[n][0]].Direction == "vertical" && !edges[adjacency[n][0]].Stack
-                                          && drawn[n].Z > drawn[Other(adjacency[n][0], n)].Z).ToList();
+                                          && (view.Kind != MepKind.Tuberia || drawn[n].Z > drawn[Other(adjacency[n][0], n)].Z)).ToList();
         var used = new HashSet<int>();
         var fixtureAt = new Dictionary<int, (string Name, double? H, double? D, string Text)>();
         foreach (var t in texts.Where(t => HeightLabel.IsMatch(t.Value)))
@@ -513,8 +538,8 @@ public static class IsometricReader
                 var neighbours = run.SelectMany(e => new[] { edges[e].A, edges[e].B }).SelectMany(n => adjacency[n])
                     .Where(o => !edges[o].Stack && edges[o].Run != edges[run[0]].Run && edges[o].Diameter is not null).ToList();
                 if (neighbours.Count == 0) continue;
-                double d = neighbours.Max(o => edges[o].Diameter!.Value);
-                foreach (int e in run) { edges[e].Diameter = d; edges[e].SizeSource = "del tramo vecino"; }
+                var biggest = neighbours.OrderByDescending(o => edges[o].Diameter!.Value).First();
+                foreach (int e in run) { edges[e].Diameter = edges[biggest].Diameter; edges[e].Height = edges[biggest].Height; edges[e].SizeSource = "del tramo vecino"; }
                 changed = true;
             }
             if (!changed) break;
@@ -523,8 +548,16 @@ public static class IsometricReader
         if (unlabeled > 0)
         {
             foreach (var run in runs.Where(r => edges[r[0]].Diameter is null))
-                foreach (int e in run) { edges[e].Diameter = DefaultDiameterMm; edges[e].SizeSource = "SUPUESTO"; }
-            view.Assumed.Add($"{unlabeled} recorridos sin rótulo de diámetro ni vecino rotulado: Ø{DefaultDiameterMm:0} mm SUPUESTO.");
+                foreach (int e in run)
+                {
+                    bool duct = view.Kind == MepKind.Conducto;
+                    edges[e].Diameter = duct ? MepKinds.DefaultSizeMm(MepKind.Conducto) : DefaultDiameterMm;
+                    edges[e].Height = duct ? MepKinds.DefaultHeightMm(MepKind.Conducto) : null;
+                    edges[e].SizeSource = "SUPUESTO";
+                }
+            view.Assumed.Add(view.Kind == MepKind.Conducto
+                ? $"{unlabeled} recorridos sin rótulo de medida ni vecino rotulado: {MepKinds.DefaultSizeMm(MepKind.Conducto):0}x{MepKinds.DefaultHeightMm(MepKind.Conducto):0} mm SUPUESTO."
+                : $"{unlabeled} recorridos sin rótulo de diámetro ni vecino rotulado: Ø{DefaultDiameterMm:0} mm SUPUESTO.");
         }
 
         // ---- 5 · Cotas reales (los textos mandan): las pendientes suben desde la llegada a la bajante hacia los aparatos;
@@ -618,7 +651,7 @@ public static class IsometricReader
             var stackNodes = s.Edges.SelectMany(e => new[] { edges[e].A, edges[e].B }).Where(real.ContainsKey).ToList();
             double bottom = stackNodes.Count > 0 ? stackNodes.Min(n => real[n]) : real[roots[s.Part]];
             var point = Local(drawn[s.Arrival], origin, k, bottom);
-            view.Stacks.Add(new IsoStack(s.Name, s.Part, point, s.Diameter, s.Part != mainPart));
+            view.Stacks.Add(new IsoStack(s.Name, s.Part, point, s.Diameter, s.Part != mainPart, s.Height));
         }
         for (int p = 0; p < comps.Count; p++)
         {
@@ -631,7 +664,7 @@ public static class IsometricReader
             var b = Local(drawn[edges[e].B], origin, k, real[edges[e].B]);
             if (a.DistanceTo(b) < 1) continue;
             double slope = edges[e].Direction == "vertical" || !view.Gravity ? 0 : edges[e].Slope ?? defaultSlope;
-            view.Pipes.Add(new IsoPipe(view.Layer, a, b, edges[e].Diameter, edges[e].SizeSource, slope, false, partOf[edges[e].A]));
+            view.Pipes.Add(new IsoPipe(view.Layer, a, b, edges[e].Diameter, edges[e].SizeSource, slope, false, partOf[edges[e].A], edges[e].Height));
         }
         int diagonal = edgeIds.Count(e => edges[e].Direction == "diagonal"), other = edgeIds.Count(e => edges[e].Direction == "otra");
         if (diagonal > 0) view.Notes.Add($"{diagonal} tramos dibujados en horizontal en el papel: son tubos a 45° en planta (isométrico puro). Revíselos.");

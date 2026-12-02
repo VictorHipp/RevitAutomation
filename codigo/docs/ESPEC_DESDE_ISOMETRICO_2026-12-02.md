@@ -1,7 +1,9 @@
-# CAD-REV · Desde isométrico (02-12-2026)
+# ISO-REV · Del isométrico a Revit (02-12-2026)
 
-Botón nuevo en el desplegable **CAD-REV**: modela en Revit la red dibujada en un **isométrico CAD** (saneamiento,
-fontanería y, con el mismo lector, conductos o bandejas dibujados en isométrico). Pedido por la oficina: «pasar del
+Panel nuevo **ISO-REV** con su desplegable y dos botones, **Tuberías** y **Conductos** (decisión del usuario del
+02-12-2026: «como CAD-REV, pues ISO-REV, solo esos dos»). Modela en Revit la red dibujada en un **isométrico CAD**;
+cada botón lee solo las capas de su instalación (`IsometricReader.Read(drawing, kind => …)`), así que un plano con
+isométricos de saneamiento y de clima se modela por separado. Pedido por la oficina: «pasar del
 isométrico al modelo de Revit». Decisiones del usuario (02-12-2026):
 
 - Lo importante son las **tuberías**; los aparatos son lo de menos.
@@ -69,10 +71,20 @@ bajante** (haría falta un injerto doble). El DWG de agua fría y caliente del m
 
 ## 4. Pruebas
 
-`tests/CadMepRevit.Tests/IsometricTests.cs` dibuja proyectando una red 3D conocida (dos viviendas, una sin «z=») y una
+`tests/CadMepRevit.Tests/IsometricTests.cs` dibuja (y `RunDucts`, un isométrico de conductos junto a uno de saneamiento) proyectando una red 3D conocida (dos viviendas, una sin «z=») y una
 planta en el mismo plano, y comprueba ejes, títulos, bajantes, aparatos, Ø, pendientes, cotas, trozo de bajante y uniones
-(2 tes, 3 codos). Escribe `ejemplos/isometrico/isometrico_saneamiento.dxf` para probarlo en Revit. 602 pruebas superadas.
+(2 tes, 3 codos). Escribe `ejemplos/isometrico/isometrico_saneamiento.dxf` para probarlo en Revit. 609 pruebas superadas.
 La comparación de planes (cinco botones) no cambia: el parámetro `fromIsometric` es falso por defecto.
+
+## 4b. Conductos (botón Conductos)
+
+- Medidas «400x300» / «400 × 300» (ancho x alto) o «Ø250» (redondo); cada tramo toma el tipo de conducto de su forma
+  (rectangular o redondo) del proyecto. Sin rótulo ni vecino: 200x200 SUPUESTO.
+- Sin pendiente (los textos «%» no inclinan los conductos); «z=» fija la cota; «h=» la de las rejillas y difusores,
+  que pueden estar al final de una bajada hacia abajo.
+- Montantes por su capa (MONTANTE, VERTICAL…) o por su rótulo «M-1», «MT-2», «MONTANTE…», «SHUNT…», con su medida.
+- Probado solo con `ejemplos/isometrico/isometrico_conductos.dxf` (sintético). **Faltan isométricos reales de
+  conductos** (el usuario los enviará): puede que vengan a doble línea, que hoy no se lee.
 
 ## 5. Pendiente
 

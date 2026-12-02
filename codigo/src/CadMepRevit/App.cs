@@ -58,23 +58,39 @@ public static class CadRevRibbon
         };
     }
 
+    public const string IsoRevName = "ISO-REV";
+
     /// <summary>
-    /// Botón «Desde isométrico»: modela la red de un isométrico CAD (saneamiento, fontanería…) colocándola con un clic en
-    /// su bajante. <paramref name="command"/> es el comando (en <paramref name="assemblyPath"/>).
+    /// Botones de ISO-REV (del isométrico CAD a Revit): Tuberías y Conductos. Cada uno lee del isométrico solo las capas de
+    /// su instalación y coloca la red con un clic en su bajante o montante. <paramref name="commands"/>: tuberías y conductos.
     /// </summary>
-    public static PushButtonData IsometricButton(string assemblyPath, Type command, string availabilityClass) =>
-        new("CadMep_ModelIsometric", "Desde isométrico", assemblyPath, command.FullName)
+    public static IReadOnlyList<PushButtonData> IsoRevButtons(string assemblyPath, IReadOnlyList<Type> commands, string availabilityClass)
+    {
+        if (commands.Count != 2) throw new ArgumentException("Hacen falta los dos comandos de ISO-REV.", nameof(commands));
+        const string steps = "1) Abra la planta del nivel. 2) Elija el DWG/DXF y el isométrico (p. ej. «Vivienda tipo 1A») y los niveles. " +
+                             "3) Haga clic donde va su bajante o montante: verá la red en planta y podrá girarla 90°. 4) Haga clic en los de las demás " +
+                             "viviendas o zonas iguales; Esc termina. Los textos mandan: «z=» fija la cota, «h=» la altura de cada aparato o terminal, " +
+                             "«2 %» la pendiente y «Ø» o «ancho x alto» la medida. Informe en %LOCALAPPDATA%\\CadMepRevit\\ultimo_informe_isometrico.txt. " +
+                             "Ctrl+Z lo deshace todo.";
+        PushButtonData Button(string id, string text, Type command, string icon, Color color, string tip) =>
+            new(id, text, assemblyPath, command.FullName)
+            {
+                ToolTip = tip,
+                LongDescription = steps,
+                AvailabilityClassName = availabilityClass,
+                LargeImage = Icon(icon, color, 32),
+                Image = Icon(icon, color, 16)
+            };
+        return new[]
         {
-            ToolTip = "Modela en 3D la red dibujada en un isométrico CAD (saneamiento, fontanería…): tuberías, bajadas a los aparatos y bajante, " +
-                      "con sus diámetros, pendientes y alturas leídos de los textos del isométrico.",
-            LongDescription = "1) Abra la planta del nivel. 2) Elija el DWG/DXF y el isométrico (p. ej. «Vivienda tipo 1A») y los niveles. " +
-                              "3) Haga clic donde va su bajante: verá la red en planta y podrá girarla 90°. 4) Haga clic en las bajantes de las demás " +
-                              "viviendas iguales; Esc termina. Los textos mandan: «z=» fija la cota, «h=» la altura de cada desagüe, «2 %» la pendiente " +
-                              "y «Ø» el diámetro. Informe en %LOCALAPPDATA%\\CadMepRevit\\ultimo_informe_isometrico.txt. Ctrl+Z lo deshace todo.",
-            AvailabilityClassName = availabilityClass,
-            LargeImage = Icon("ISO", Color.FromRgb(0x0E, 0x8A, 0x6B), 32),
-            Image = Icon("ISO", Color.FromRgb(0x0E, 0x8A, 0x6B), 16)
+            Button("IsoRev_ModelPipes", "Tuberías", commands[0], "TUB", Color.FromRgb(0x0E, 0x8A, 0x6B),
+                "Modela en 3D las tuberías dibujadas en un isométrico (saneamiento, fontanería…): tramos, bajadas a los aparatos y bajante, " +
+                "con diámetros, pendientes y alturas de los textos del isométrico."),
+            Button("IsoRev_ModelDucts", "Conductos", commands[1], "CON", Color.FromRgb(0x0E, 0x6E, 0x8A),
+                "Modela en 3D los conductos dibujados en un isométrico: tramos, bajadas a rejillas y difusores y montantes, " +
+                "con su medida («400x300» o «Ø250») y sus cotas de los textos del isométrico."),
         };
+    }
 
     /// <summary>Icono sencillo generado en memoria (sin archivos de imagen externos).</summary>
     public static BitmapSource Icon(string text, Color color, int size)
