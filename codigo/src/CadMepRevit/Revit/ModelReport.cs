@@ -180,6 +180,18 @@ public static class ModelReport
             }
             sb.AppendLine();
         }
+        if (plan.Drops.Count > 0 || plan.HotLiftMm > 0)
+        {
+            sb.AppendLine("AGUA FRÍA Y CALIENTE: SEPARACIÓN Y BAJADAS A APARATOS");
+            if (plan.HotLiftMm > 0)
+                sb.AppendLine($"  La red de agua caliente (y su retorno) va {plan.HotLiftMm:0} mm por encima de la de agua fría para que no se solapen.");
+            if (plan.Drops.Count > 0)
+                sb.AppendLine($"  Bajadas a las tomas de los aparatos: {report.DropsCreated} creadas de {plan.Drops.Count} previstas " +
+                              $"({plan.Drops.Count(d => d.Assumed)} con altura de toma SUPUESTA, la estándar del aparato: revísela).");
+            foreach (var note in report.DropNotes.Take(80)) sb.AppendLine("   - " + note);
+            if (report.DropNotes.Count > 80) sb.AppendLine($"   … y {report.DropNotes.Count - 80} más.");
+            sb.AppendLine();
+        }
         if (report.NetworkAccessories.Count > 0)
         {
             sb.AppendLine("ACCESORIOS, TERMINALES Y EQUIPOS DE RED");

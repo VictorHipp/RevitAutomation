@@ -109,6 +109,8 @@ public static partial class MepBuilder
             var (v, w) = SectionMm(curve);
             double lengthMm = ToMm(a.DistanceTo(b));
             if (lengthMm < 1) continue;
+            // Con la ACS separada, el agua fría va más abajo bajo el forjado (la caliente queda arriba).
+            double extra = plan.HotLiftMm > 0 && plan.SegmentServices.GetValueOrDefault(index) == PipeService.Cold ? plan.HotLiftMm : 0;
             var dir = (b - a).Normalize();
             var side = new XYZ(-dir.Y, dir.X, 0);
             var samples = new List<(double, double?)>();
@@ -123,7 +125,7 @@ public static partial class MepBuilder
                     var q = p + side * Mm(off);
                     if (finder.SlabUndersideAt(q.X, q.Y) is { } u && (under is null || u < under)) under = u;
                 }
-                samples.Add((lengthMm * t, under is { } z ? ToMm(z - levelZ) - clearance - v / 2 : null));
+                samples.Add((lengthMm * t, under is { } z ? ToMm(z - levelZ) - clearance - extra - v / 2 : null));
             }
             bool slim = curve is Pipe or Conduit;
             inputs.Add(new CeilingSegmentInput

@@ -387,6 +387,12 @@ public class ModelFromCadCommand : IExternalCommand
             extraDecisions.Add(heightNote);
         }
 
+        // ---- Llaves de corte dibujadas sobre la tubería (dos triángulos rellenos): bloques «VÁLVULA DE CORTE» antes de
+        //      preparar el proyecto, para que se busque una familia de válvula en la biblioteca (ver WaterInlets).
+        if (Scope is ModelScope.Tuberias)
+            WaterInlets.AddValveBlocks(drawing, DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros),
+                l => PipeNetworks.LayerKind(l) == MepKind.Tuberia);
+
         // ---- Luminarias dibujadas con líneas (sin bloque), como las exportan DIALux, Litestar y similares: se reconocen
         //      y se añaden como bloques equivalentes. Si el archivo trae varias plantas en bloques, solo la del nivel.
         if (Scope is ModelScope.Luminarias)
@@ -474,6 +480,7 @@ public class ModelFromCadCommand : IExternalCommand
                     ApplyHeight(plan, chosenH);
                     plan.HeightChosen = true;
                 }
+                SeparateHotWater(plan);
                 if (Scope is ModelScope.Tuberias or ModelScope.Conductos && plan.Network.Segments.Count > 0)
                 {
                     var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)
@@ -697,6 +704,7 @@ public class ModelFromCadCommand : IExternalCommand
         // Altura propia de la sala: eje a heightMm. Las redes de tubería con altura SUPUESTA (sin cota en el plano) se
         // suben o bajan enteras a esa altura; las que tienen cota o pendiente en el plano la conservan.
         ApplyHeight(plan, heightMm);
+        SeparateHotWater(plan);
         plan.FollowCeiling = false;
         // Uniones de los tipos que va a usar el plan (como hace el botón).
         var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)
@@ -745,6 +753,14 @@ public class ModelFromCadCommand : IExternalCommand
     /// altura y las redes de tubería con altura SUPUESTA se suben o bajan enteras (sus pendientes no cambian). Lo que el
     /// plano fija (cotas, pendientes con referencia) se conserva.
     /// </summary>
+    /// <summary>Agua caliente (y retorno) 100 mm por encima de la fría, para que no se solapen (ver WaterInlets).</summary>
+    private static void SeparateHotWater(BuildPlan plan)
+    {
+        if (plan.Slopes is not { } slopes) return;
+        if (WaterInlets.LiftHotNetworks(slopes, plan.SegmentServices, plan.RisersBySegment.Keys) > 0)
+            plan.HotLiftMm = WaterInlets.HotAboveColdMm;
+    }
+
     private static void ApplyHeight(BuildPlan plan, double heightMm)
     {
         plan.HeightAboveLevelMm = heightMm;

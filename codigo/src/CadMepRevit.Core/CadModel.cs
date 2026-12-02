@@ -184,6 +184,10 @@ public sealed class CadDrawing
     public HashSet<int> OutsideZone { get; } = new();
     /// <summary>Motivo para el informe de lo que está en <see cref="OutsideZone"/> (zona dibujada, otra planta, esquema…).</summary>
     public string? OutsideZoneReason { get; set; }
+    /// <summary>Aparatos sanitarios (también dentro de la arquitectura exportada de Revit), con las líneas de sus tomas.</summary>
+    public List<SanitaryFixture> SanitaryFixtures { get; } = new();
+    /// <summary>Triángulos rellenos (SOLID) del espacio modelo: llaves de corte dibujadas sobre la tubería.</summary>
+    public List<SolidTriangle> SolidTriangles { get; } = new();
     public List<string> AllLayers { get; } = new();
     public Dictionary<string, int> IgnoredEntityCounts { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Warnings { get; } = new();
@@ -200,6 +204,12 @@ public sealed class CadDrawing
 }
 
 public sealed record CadCircle(P3 Center, double Radius, string Layer, int EntityIndex, bool IsPlanar = true);
+
+/// <summary>Aparato sanitario leído del CAD (bloque suelto o dentro de otro), con sus líneas en coordenadas del dibujo.</summary>
+public sealed record SanitaryFixture(string Name, string Layer, P3 Position, IReadOnlyList<(P3 A, P3 B)> Lines, int EntityIndex);
+
+/// <summary>Triángulo relleno (SOLID) en coordenadas del dibujo.</summary>
+public sealed record SolidTriangle(string Layer, P3 A, P3 B, P3 C, int EntityIndex);
 
 /// <summary>Flecha en unidades CAD, desde la cola hasta la punta (aguas abajo).</summary>
 public sealed record CadArrow(string Layer, P3 Tail, P3 Tip, string Source);

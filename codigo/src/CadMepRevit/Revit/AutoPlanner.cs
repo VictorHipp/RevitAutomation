@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Autodesk.Revit.DB;
 using CadMepRevit.Core;
 using CadMepRevit.Ui;
@@ -184,6 +184,14 @@ public static class AutoPlanner
             };
         }
 
+        // ---- Llaves de corte dibujadas sobre la tubería como dos triángulos rellenos: bloques equivalentes «VÁLVULA DE
+        //      CORTE», que coloca la lógica de accesorios en línea (familia si la hay). Ver WaterInlets.
+        if (scope == ModelScope.Tuberias &&
+            WaterInlets.AddValveBlocks(drawing, k, l => PipeNetworks.LayerKind(l) == MepKind.Tuberia) >= 0 &&
+            drawing.Blocks.Count(b => b.BlockName == WaterInlets.ValveBlockName) is > 0 and var valves)
+            plan.PipeNetworkNotes.Add($"Llaves de corte: {valves} dibujadas sobre la tubería (dos triángulos rellenos) se colocan como válvula en línea " +
+                                      "si hay familia de válvula de tubería en el proyecto o la biblioteca; si no, el informe las lista.");
+
         // ---- Bloques: lo que el asistente propone en la tabla de bloques
         var fixtureContainers = LooseFixtures.Containers(drawing);
         foreach (var (layer, block) in drawing.BlockGroups)
@@ -243,6 +251,12 @@ public static class AutoPlanner
                 res.AssumedValues.Add($"Bloque '{BlockNames.Clean(block)}' (capa '{layer}', {BlockNames.Label(role)}): " +
                                       (useCeiling ? $"a la cota del falso techo o del forjado de encima; donde no haya ninguno, {elevation:0} mm sobre el nivel (supuesto)."
                                                   : $"altura {elevation:0} mm sobre el nivel (el plano en planta no la indica; valor habitual)."));
+            if (match is null && block == WaterInlets.ValveBlockName)
+            {
+                res.SkippedBlocks[(layer, block)] = "llave de corte dibujada sobre la tubería: no hay ninguna familia de válvula de tubería " +
+                                                    "en el proyecto ni en la biblioteca; la tubería sigue entera (cárguela y repita si la quiere)";
+                continue;
+            }
             if (match is null)
             {
                 if (foot is null || role == BlockRole.Otro)
@@ -410,6 +424,15 @@ public static class AutoPlanner
                 if (riser.NominalMm is double d) plan.SegmentSizes[index] = (d, null, "rótulo de bajante");
                 PipeRisers.AddJunction(plan.Network, plan.Slopes, riser, index, tol);
             }
+            // Bajadas a las tomas de los aparatos sanitarios (las tuberías de agua van por el techo y bajan a cada toma).
+            var (drops, dropNotes) = WaterInlets.Plan(drawing, plan.Network.Segments, plan.Network.Junctions, plan.SegmentServices,
+                plan.RisersBySegment.Keys.ToHashSet(), k, translation);
+            plan.Drops.AddRange(drops);
+            plan.PipeNetworkNotes.AddRange(dropNotes);
+            if (drops.Count > 0)
+                plan.PipeNetworkNotes.Add($"Bajadas a aparatos: {drops.Count} ({drops.Count(d => d.AtEnd)} en el extremo de la tubería, " +
+                                          $"{drops.Count(d => !d.AtEnd)} con te); alturas de toma SUPUESTAS en {drops.Count(d => d.Assumed)} " +
+                                          "(estándar del aparato: revíselas).");
         }
         if (scope is ModelScope.Tuberias or ModelScope.Conductos or ModelScope.Bandejas)
         {
@@ -630,6 +653,7 @@ public static class AutoPlanner
 
     private static void AssignPipeNetwork(BuildPlan plan, RevitCatalog catalog, PipeNetworkDecision network, IReadOnlyList<int> segments)
     {
+        foreach (int seg in segments) plan.SegmentServices[seg] = network.Service;
         var systems = catalog.Systems[MepKind.Tuberia];
         NamedId? Classified(params MEPSystemClassification[] classes) => classes.Select(cls => systems
             .Where(s => catalog.PipeClassifications.TryGetValue(s.Id, out var c) && c == cls &&

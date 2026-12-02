@@ -47,6 +47,14 @@ public static class CadReader
             };
         }
         catch (CadReadException) { throw; }
+        catch (EndOfStreamException ex)
+        {
+            // Es un IOException, pero no es que el archivo esté bloqueado: el lector no entiende alguna sección del DWG
+            // (pasa con algunos DWG guardados en formatos antiguos, como el de AutoCAD 2000).
+            throw new CadReadException(
+                "El lector no pudo interpretar el archivo CAD (una de sus secciones internas no se puede leer).",
+                "Ábralo en AutoCAD y use 'Guardar como' DWG 2018 (o DXF) y vuelva a intentarlo con ese archivo. Detalle: " + ex.Message);
+        }
         catch (IOException ex)
         {
             throw new CadReadException(
@@ -138,6 +146,9 @@ public static class CadReader
             }
             CaptureArrowGeometry(entity, result, layer, 0, false);
             if (depth == 0) CaptureFixtures(entity, result, layer, index);
+            if (depth == 0 && entity is Insert sanitaryOwner) CaptureSanitary(sanitaryOwner, result, layer, index, 0);
+            if (depth == 0 && entity is Solid filled)
+                result.SolidTriangles.Add(new SolidTriangle(layer, ToP(filled.FirstCorner), ToP(filled.SecondCorner), ToP(filled.ThirdCorner), index));
             if (depth == 0 && entity is Circle circle)
                 result.Circles.Add(new CadCircle(Ocs.ToWcs(circle.Normal, circle.Center.X, circle.Center.Y, circle.Center.Z),
                     circle.Radius, layer, index, Math.Abs(Math.Abs(circle.Normal.Z) - 1) < SlopeRules.Epsilon));
@@ -243,6 +254,59 @@ public static class CadReader
                 }
             }
         }
+    }
+
+    /// <summary>Nombres de bloque de aparatos sanitarios con toma de agua (en mayúsculas y sin acentos).</summary>
+    internal static readonly System.Text.RegularExpressions.Regex SanitaryName = new(
+        @"LAVABO|INODORO|\bWC\b|DUCHA|BANERA|BIDE|FREGADERO|LAVADERO|\bPILA\b|LAVADORA|LAVAVAJILLAS|URINARIO|VERTEDERO",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Aparatos sanitarios: el bloque suelto o dentro de otros (la arquitectura exportada de Revit trae lavabos,
+    /// inodoros, duchas… con sus tomas dibujadas). Se guardan su nombre, su sitio y sus líneas, para buscar las tomas.
+    /// Canal auxiliar: no altera segmentos, bloques ni inventario.
+    /// </summary>
+    private static void CaptureSanitary(Insert insert, CadDrawing d, string layer, int index, int depth)
+    {
+        if (insert.Block is null || depth > MaxDepth) return;
+        try
+        {
+            string name = DrawingFloors.Normalize(insert.Block.Name);
+            if (SanitaryName.IsMatch(name))
+            {
+                var lines = new List<(P3 A, P3 B)>();
+                void Collect(IEnumerable<Entity> entities, int level)
+                {
+                    foreach (var e in entities)
+                        switch (e)
+                        {
+                            case Line l: lines.Add((ToP(l.StartPoint), ToP(l.EndPoint))); break;
+                            case LwPolyline p:
+                            {
+                                int n = p.Vertices.Count, sides = p.IsClosed && n > 2 ? n : n - 1;
+                                for (int i = 0; i < sides; i++)
+                                {
+                                    var a = p.Vertices[i].Location; var b = p.Vertices[(i + 1) % n].Location;
+                                    lines.Add((Ocs.ToWcs(p.Normal, a.X, a.Y, p.Elevation), Ocs.ToWcs(p.Normal, b.X, b.Y, p.Elevation)));
+                                }
+                                break;
+                            }
+                            case Insert nested when level < MaxDepth && nested.Block != null:
+                                Collect(ExplodeBlock(nested), level + 1);
+                                break;
+                        }
+                }
+                Collect(ExplodeBlock(insert), 0);
+                var (position, _, _) = Placement(insert);
+                d.SanitaryFixtures.Add(new SanitaryFixture(insert.Block.Name, layer, position, lines, index));
+                return;
+            }
+            // Solo se abren los bloques que tienen otros bloques dentro (la arquitectura), no cada símbolo del plano.
+            if (depth < MaxDepth && insert.Block.Entities.OfType<Insert>().Any())
+                foreach (var child in ExplodeBlock(insert).OfType<Insert>())
+                    CaptureSanitary(child, d, layer, index, depth + 1);
+        }
+        catch { /* solo sirve para las bajadas a los aparatos */ }
     }
 
     // Canal auxiliar: no altera segmentos, textos, bloques ni inventario existentes.

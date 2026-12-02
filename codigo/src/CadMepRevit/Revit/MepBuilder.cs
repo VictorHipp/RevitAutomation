@@ -88,6 +88,12 @@ public sealed class BuildPlan
     public Dictionary<int, (double ValueMm, double? HeightMm, string Source)> SegmentSizes { get; } = new();
     /// <summary>Tipo de sistema de cada tramo de tubería según su rótulo («FON. AFS» → agua fría), si difiere del de su capa.</summary>
     public Dictionary<int, ElementId> SegmentSystems { get; } = new();
+    /// <summary>Servicio de cada tramo de tubería (agua fría, caliente, saneamiento…), según su red.</summary>
+    public Dictionary<int, PipeService> SegmentServices { get; } = new();
+    /// <summary>Bajadas a las tomas de los aparatos sanitarios (ver WaterInlets).</summary>
+    public List<WaterDrop> Drops { get; } = new();
+    /// <summary>La red de ACS va esta altura por encima de la de AF (0 = no se ha separado).</summary>
+    public double HotLiftMm { get; set; }
     /// <summary>Bloques del CAD ya convertidos a mm (con el mismo desplazamiento que la red).</summary>
     public List<(CadBlockRef Block, P3 PositionMm, Footprint? FootprintMm)> Blocks { get; } = new();
     public bool CreateFittings { get; init; } = true;
@@ -130,6 +136,9 @@ public sealed class BuildReport
     /// <summary>Familias que no quedaron a su cota y se movieron a ella / que siguen sin estar a su cota.</summary>
     public int HeightCorrected, HeightWrong;
     public List<string> Problems { get; } = new();
+    /// <summary>Bajadas a aparatos creadas y las que no, con el motivo.</summary>
+    public int DropsCreated { get; set; }
+    public List<string> DropNotes { get; } = new();
     /// <summary>
     /// Lo que Revit ha creado realmente (una muestra por capa y por bloque, y el resultado de cada unión).
     /// Va al archivo de informe: sirve para comprobar dentro de Revit lo que fuera solo se sabe que compila.
@@ -754,6 +763,13 @@ public static partial class MepBuilder
             .ToDictionary(c => c.Curve.Id, c => fixedPipeEnds?[c.Segment].ToList() ?? new List<XYZ>());
         if (networkPlacement.Count > 0)
             ConnectNetworkBlocks(doc, level, plan, pieceMap, networkPlacement, fixedEndsById, report);
+        // 3b) Bajadas a las tomas de los aparatos sanitarios, desde la tubería ya colocada (ver WaterInlets).
+        if (plan.Drops.Count > 0)
+        {
+            doc.Regenerate();
+            BuildDrops(doc, level, plan, pieceMap, (x, y) => Map(x, y, 0), report);
+            Mark($"bajadas a aparatos ({report.DropsCreated} de {plan.Drops.Count})");
+        }
         // 4) Conexiones automáticas: extremos libres de tuberías/conductos con los conectores de las
         //    familias colocadas (equipos, aparatos, terminales) que estén cerca.
         if (plan.AutoConnect && placed.Count > 0 && curves.Count > 0)
