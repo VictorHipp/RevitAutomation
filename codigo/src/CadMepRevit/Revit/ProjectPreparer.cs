@@ -94,25 +94,35 @@ public static class ProjectPreparer
     };
 
     /// <summary>
-    /// Plantilla «Sistemas» de la versión de Revit en uso: la española si está; si no, la de otro idioma instalada.
-    /// Null si no hay ninguna.
+    /// Plantillas «Sistemas» candidatas para la versión de Revit en uso, en orden, estén donde estén (ver
+    /// <see cref="TemplateFinder"/>): la de la última vez, las configuradas en Revit (C:, D:, red…), la carpeta estándar de
+    /// cada unidad, las de versiones anteriores y una búsqueda acotada por las unidades.
     /// </summary>
-    public static string? FindSystemsTemplate(string revitYear)
+    public static TemplateFinder.Result FindSystemsTemplates(Autodesk.Revit.ApplicationServices.Application app)
     {
-        try
+        int year = int.TryParse(app.VersionNumber, out int y) ? y : DateTime.Now.Year;
+        string? revitDefault = null;
+        // Plantilla por defecto de Revit, si esta versión de la API la da (por reflexión: no existe en todas).
+        try { revitDefault = app.GetType().GetProperty("DefaultProjectTemplate")?.GetValue(app) as string; }
+        catch (Exception) { /* no disponible */ }
+        return TemplateFinder.Find(new TemplateFinder.Inputs
         {
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-                "Autodesk", "RVT " + revitYear, "Templates");
-            if (!Directory.Exists(root)) return null;
-            string spanish = Path.Combine(root, "Spanish", "Systems-DefaultESPESP.rte");
-            if (File.Exists(spanish)) return spanish;
-            return Directory.EnumerateFiles(root, "Systems-Default*.rte", SearchOption.AllDirectories)
-                .OrderBy(f => f.IndexOf("Spanish", StringComparison.OrdinalIgnoreCase) >= 0 ? 0 :
-                              f.IndexOf("Metric", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 2)
-                .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
-                .FirstOrDefault();
-        }
-        catch { return null; }
+            Year = year,
+            MemoryFile = TemplateFinder.MemoryFileFor(year),
+            RevitDefaultTemplate = revitDefault
+        });
+    }
+
+    /// <summary>Si no se encuentra ninguna: pedir el archivo una vez (se recuerda para la próxima).</summary>
+    private static string? AskForTemplate(string revitYear, IEnumerable<string> searched)
+    {
+        using var dialog = new System.Windows.Forms.OpenFileDialog
+        {
+            Title = $"No encuentro la plantilla «Sistemas» de Revit {revitYear}: elíjala (Systems-Default….rte) y la recordaré",
+            Filter = "Plantillas de Revit (*.rte)|*.rte",
+            CheckFileExists = true
+        };
+        return dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dialog.FileName : null;
     }
 
     /// <summary>
@@ -142,25 +152,39 @@ public static class ProjectPreparer
     {
         var outcome = new Outcome();
         var app = doc.Application;
-        outcome.TemplatePath = FindSystemsTemplate(app.VersionNumber);
-        if (outcome.TemplatePath is null)
-        {
-            outcome.Problems.Add($"No se encuentra la plantilla «Sistemas» de Revit {app.VersionNumber} " +
-                                 $"(C:\\ProgramData\\Autodesk\\RVT {app.VersionNumber}\\Templates\\…\\Systems-Default*.rte). " +
-                                 "Instale las plantillas de Revit (contenido del instalador de Revit) y repita. No se ha cambiado nada.");
-            return outcome;
-        }
-
+        // La plantilla se busca sola (esté en C:, en D:, en red…); se prueba cada candidata hasta que una se abra.
+        var found = FindSystemsTemplates(app);
+        var failures = new List<string>();
         Document? source = null;
-        try
+        foreach (var candidate in found.Candidates)
         {
             // Un proyecto nuevo creado con la plantilla (no se abre ni se bloquea el archivo .rte).
-            try { source = app.NewProjectDocument(outcome.TemplatePath); }
-            catch (Exception ex)
+            try { source = app.NewProjectDocument(candidate); outcome.TemplatePath = candidate; break; }
+            catch (Exception ex) { failures.Add($"«{candidate}»: {ex.Message}"); }
+        }
+        if (source is null)
+        {
+            // Ninguna: se pide una vez y se recuerda.
+            var chosen = AskForTemplate(app.VersionNumber, found.Searched);
+            if (chosen is not null)
             {
-                outcome.Problems.Add($"No se pudo abrir la plantilla «{outcome.TemplatePath}»: {ex.Message}. No se ha cambiado nada.");
-                return outcome;
+                try { source = app.NewProjectDocument(chosen); outcome.TemplatePath = chosen; }
+                catch (Exception ex) { failures.Add($"«{chosen}»: {ex.Message}"); }
             }
+        }
+        if (source is null)
+        {
+            outcome.Problems.Add($"No se encuentra ninguna plantilla «Sistemas» de Revit {app.VersionNumber} que se pueda abrir. " +
+                                 "Se ha buscado en: " + string.Join("; ", found.Searched.Distinct().Take(12)) + "." +
+                                 (failures.Count > 0 ? " No se pudieron abrir: " + string.Join("; ", failures.Take(5)) + "." : "") +
+                                 " Cómo corregirlo: vuelva a pulsar el botón y elija el archivo Systems-Default….rte cuando lo pida " +
+                                 "(se recordará), o instale las plantillas de Revit (contenido del instalador). No se ha cambiado nada.");
+            return outcome;
+        }
+        if (int.TryParse(app.VersionNumber, out int year)) TemplateFinder.Remember(TemplateFinder.MemoryFileFor(year), outcome.TemplatePath!);
+
+        try
+        {
 
             var typesBefore = TypeKeys(doc);
             var familiesBefore = FamilyNames(doc);
