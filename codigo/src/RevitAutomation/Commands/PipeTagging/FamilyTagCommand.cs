@@ -214,10 +214,21 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
             return Result.Cancelled;
         }
 
-        // 5 · Create, lay out beside each symbol without overlaps, verify on Revit's real geometry.
+        // 5 · Text size for the view scale: copies of the tag families whose text has another size (prepared before any
+        // transaction, because Revit only edits families then; loaded inside the group so one Ctrl+Z removes them).
+        using var sizer = new TagTextSizer(doc, view.Scale);
+        foreach (var symbol in candidates.Select(c => c.Symbol!).GroupBy(s => s.Id.ToString()).Select(g => g.First()))
+            sizer.Prepare(symbol);
+
+        // 6 · Create, lay out beside each symbol without overlaps, verify on Revit's real geometry. One group: one Ctrl+Z.
         var tagged = new List<PipeTagReportRow>();
+        using var group = new TransactionGroup(doc, Title);
         try
         {
+            if (group.Start() != TransactionStatus.Started)
+                throw new InvalidOperationException("Revit no permitió iniciar el grupo de transacciones.");
+            foreach (var candidate in candidates) candidate.Symbol = sizer.Load(candidate.Symbol!);
+            foreach (var choice in groups.Where(g => g.Selected is not null)) choice.Selected = sizer.Load(choice.Selected!);
             using var transaction = new Transaction(doc, Title);
             var swallower = new CadWarningSwallower();
             var options = transaction.GetFailureHandlingOptions();
@@ -261,26 +272,27 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
                 requests.Add(new FamilyTagRequest
                 {
                     Key = item.Key, Target = item.Target, Anchor = projector.Project(item.Anchor3d),
-                    MeasuredHead = item.MeasuredHead, MeasuredBox = item.MeasuredBox
+                    MeasuredHead = item.MeasuredHead, MeasuredBox = item.MeasuredBox,
+                    FeetPerPaperMm = PipeTagRules.FeetPerPaperMm(view.Scale)
                 });
             }
 
-            var ownTagIds = new HashSet<ElementId>(created.Values.Select(c => c.Tag!.Id));
-            var obstacles = MepCurveTagEngine.AnnotationBoxes(doc, view, ownTagIds, projector);
-            // Symbols of every selected family are obstacles too: no tag covers another element.
-            obstacles.AddRange(candidates.Select(c => c.Target));
-            // Button 5: also every other element of the category seen in the view (no tag covers any luminaire).
-            if (scope.Only is { } avoid) obstacles.AddRange(VisibleBoxes(doc, view, avoid, projector));
+            // Everything in the view is avoided: annotations, runs, walls, lines and every modelled element (also linked).
+            // The symbols of the elements being tagged are added with their exact box (the leader may enter its own).
+            var skip = new HashSet<ElementId>(created.Values.Select(c => c.Tag!.Id));
+            foreach (var candidate in candidates) skip.Add(candidate.Instance.Id);
+            var scene = TagScene.Collect(doc, view, projector, skip);
+            var obstacles = scene.Annotations;
+            var runs = scene.Lines;
+            var solids = scene.Solids;
+            solids.AddRange(candidates.Select(c => c.Target));
             TagBox? limit = MepCurveTagEngine.CropLimit(view, projector);
             double gap = PipeTagRules.PaperGapFeet(view.Scale);
-            var (placed, unplaced) = FamilyTagLayout.PlaceAll(requests, obstacles, gap, limit);
+            var (placed, unplaced) = FamilyTagLayout.PlaceAll(requests, obstacles, gap, limit, runs, solids);
 
             foreach (string key in unplaced)
-                Remove(doc, created, created[key], deviations,
-                    "No hay ninguna posición libre: junto al símbolo o apartada con directriz pisaría otra etiqueta, texto u otro elemento seleccionado" +
-                    (limit is null ? "." : ", o quedaría fuera de la región de recorte."),
-                    "Libera espacio moviendo etiquetas o textos cercanos" + (limit is null ? "" : " o amplía la región de recorte") +
-                    ", y vuelve a ejecutar seleccionando solo este elemento.");
+                Remove(doc, created, created[key], deviations, MepCurveTagEngine.NoRoomReason(limit is not null),
+                    MepCurveTagEngine.NoRoomFix(limit is not null, "este elemento"));
 
             foreach (var placement in placed)
             {
@@ -300,21 +312,28 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
                 if (!created.TryGetValue(placement.Key, out var item)) continue;
                 actual.Add(ActualPlacement(item, placement, view, projector));
             }
-            foreach (string key in PipeTagLayout.Conflicts(actual, obstacles, gap))
+            foreach (string key in PipeTagLayout.Conflicts(actual, obstacles, gap, runs, solids))
                 Remove(doc, created, created[key], deviations,
-                    "Tras colocarla, la etiqueta real de Revit pisaba otra etiqueta, texto o elemento; se ha quitado para no dejar solapes.",
+                    "Tras colocarla, la etiqueta real de Revit pisaba otra etiqueta, un texto, una cota o un elemento modelado; se ha quitado para no dejar solapes.",
                     "Vuelve a ejecutar seleccionando solo este elemento, o colócala a mano.");
 
             foreach (var placement in placed)
                 if (created.TryGetValue(placement.Key, out var item))
-                    tagged.Add(Row(item, placement.Kind));
+                    tagged.Add(Row(item, placement));
 
-            if (tagged.Count == 0) transaction.RollBack();
+            if (tagged.Count == 0)
+            {
+                transaction.RollBack();
+                group.RollBack();
+            }
             else if (transaction.Commit() != TransactionStatus.Committed)
                 throw new InvalidOperationException("Revit no confirmó la transacción.");
+            else
+                group.Assimilate();
         }
         catch (Exception ex)
         {
+            if (group.HasStarted() && !group.HasEnded()) group.RollBack();
             message = ex.ToString();
             RevitTaskDialog.Show(Title, "No se ha etiquetado nada: " + ex.Message + "\n\nNo se ha modificado el modelo.");
             return Result.Failed;
@@ -323,6 +342,7 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
         string status = tagged.Count > 0
             ? $"{tagged.Count} {scope.TaggedPlural} en la vista «{view.Name}». Ctrl+Z deshace todo el etiquetado."
             : "No se ha podido etiquetar ningún elemento. No se ha modificado el modelo.";
+        status += MepCurveTagEngine.SizeStatus(sizer, tagged.Count > 0);
         string tagNames = string.Join(" · ", groups.Where(g => g.Selected is not null).Select(g => $"{g.CategoryName}: {g.Selected!.FamilyName} : {g.Selected.Name}"));
         MepCurveTagEngine.ShowReport(ui, view, Profile, tagNames,
             tagged.OrderBy(r => r.System, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.SortKey).ToList(), deviations, status);
@@ -340,18 +360,6 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
         foreach (var (category, tag) in TagCategories)
             if (categoryId.Equals(new ElementId(category))) return tag;
         return null;
-    }
-
-    /// <summary>Projected boxes of the elements of a category visible in the view (read-only).</summary>
-    private static IEnumerable<TagBox> VisibleBoxes(Document doc, View view, BuiltInCategory category, ViewProjector projector)
-    {
-        var boxes = new List<TagBox>();
-        foreach (var element in new FilteredElementCollector(doc, view.Id).OfCategory(category).WhereElementIsNotElementType())
-        {
-            BoundingBoxXYZ? box = element.get_BoundingBox(view);
-            if (box is not null) boxes.Add(projector.ProjectBox(box));
-        }
-        return boxes;
     }
 
     private static bool InCategories(Element element, BuiltInCategory[] categories)
@@ -416,7 +424,7 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
                 catch (Exception) { /* keep the planned end */ }
             }
         }
-        return new PipeTagPlacement { Key = item.Key, Head = head, Box = box, Kind = planned.Kind, LeaderEnd = leaderEnd, Target = item.Target };
+        return new PipeTagPlacement { Key = item.Key, Head = head, Box = box, Kind = planned.Kind, LeaderEnd = leaderEnd, Target = item.Target, EdgeGapMm = planned.EdgeGapMm };
     }
 
     private static void Remove(Document doc, Dictionary<string, FamilyCandidate> created, FamilyCandidate item,
@@ -427,7 +435,7 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
         deviations.Add(PipeTagDeviation.Failed(item.Instance, reason, fix));
     }
 
-    private static PipeTagReportRow Row(FamilyCandidate item, PipeTagPlacementKind kind)
+    private static PipeTagReportRow Row(FamilyCandidate item, PipeTagPlacement placement)
     {
         var instance = item.Instance;
         string level = instance.LevelId != ElementId.InvalidElementId ? instance.Document.GetElement(instance.LevelId)?.Name ?? "" : "";
@@ -443,7 +451,7 @@ public sealed class FamilyTagSelectedCommand : IExternalCommand
             Length = PipeTagReportRow.SafeText(() => instance.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? ""),
             Tag = $"{item.Symbol!.FamilyName} : {item.Symbol.Name}",
             TagText = PipeTagReportRow.SafeText(() => item.Tag.TagText ?? ""),
-            Placement = PipeTagReportRow.PlacementText(kind)
+            Placement = PipeTagReportRow.PlacementText(placement.Kind, placement.EdgeGapMm)
         };
     }
 
@@ -567,12 +575,14 @@ internal sealed class FamilyTagSetupForm : WF.Form
         var header = new WF.Label
         {
             Dock = WF.DockStyle.Top,
-            Height = 104,
+            Height = 130,
             Padding = new WF.Padding(10),
             Text = $"Vista: {viewName} (escala 1:{viewScale})\n\n" +
                    $"Se etiquetarán {total} familias de {groups.Count} categorías. Elige en la tabla la etiqueta del modelo para cada categoría " +
                    "(las de su categoría y las multicategoría). Las categorías sin etiqueta cargada no se etiquetan.\n" +
-                   "Cada etiqueta se coloca junto a su símbolo sin taparlo; si no cabe, se aparta con directriz. Si aun así no cabe, no se crea y aparecerá en desviaciones."
+                   $"Texto de las etiquetas: {PipeTagRules.MmText(PipeTagRules.TextPaperMm(viewScale))} en el plano (por la escala); si una etiqueta tiene otro tamaño se usa una copia suya, la original no se toca.\n" +
+                   "Cada etiqueta se pone lo más cerca posible de su símbolo sin taparlo ni pisar etiquetas, textos, cotas o nada modelado (también de vínculos). " +
+                   "Si hay que apartarla más de 3 mm, lleva directriz; si a 15 mm sigue sin sitio, no se crea y aparecerá en desviaciones."
         };
 
         var grid = PipeTagReportForm.CreateGrid();

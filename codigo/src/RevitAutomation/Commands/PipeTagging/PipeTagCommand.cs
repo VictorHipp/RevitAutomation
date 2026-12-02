@@ -250,10 +250,19 @@ internal static class MepCurveTagEngine
         }
         if (symbol is null) return Result.Cancelled;
 
-        // 5 · Create, lay out without overlaps, verify on Revit's real geometry.
+        // 5 · Text size for the view scale: a copy of the tag family when its text has another size (prepared before
+        // any transaction, because Revit only edits families then; loaded inside the group so one Ctrl+Z removes it).
+        using var sizer = new TagTextSizer(doc, view.Scale);
+        sizer.Prepare(symbol);
+
+        // 6 · Create, lay out without overlaps, verify on Revit's real geometry. One transaction group: one Ctrl+Z.
         var tagged = new List<PipeTagReportRow>();
+        using var group = new TransactionGroup(doc, title);
         try
         {
+            if (group.Start() != TransactionStatus.Started)
+                throw new InvalidOperationException("Revit no permitió iniciar el grupo de transacciones.");
+            symbol = sizer.Load(symbol);
             using var transaction = new Transaction(doc, title);
             var swallower = new CadWarningSwallower();
             var options = transaction.GetFailureHandlingOptions();
@@ -285,24 +294,23 @@ internal static class MepCurveTagEngine
                     Start = projector.Project(item.Candidate.Line.GetEndPoint(0)),
                     End = projector.Project(item.Candidate.Line.GetEndPoint(1)),
                     MeasuredHead = item.MeasuredHead,
-                    MeasuredBox = item.MeasuredBox
+                    MeasuredBox = item.MeasuredBox,
+                    HalfWidth = HalfWidth(item.Candidate.Curve),
+                    FeetPerPaperMm = PipeTagRules.FeetPerPaperMm(view.Scale)
                 });
             }
 
             var ownTagIds = new HashSet<ElementId>(created.Values.Select(c => c.Tag.Id));
-            var obstacles = AnnotationBoxes(doc, view, ownTagIds, projector);
+            var scene = TagScene.Collect(doc, view, projector, ownTagIds);
+            var obstacles = scene.Annotations;
             TagBox? limit = CropLimit(view, projector);
-            var runs = RunSegments(doc, view, projector);
+            var runs = scene.Lines;
+            var solids = scene.Solids;
             double gap = PipeTagRules.PaperGapFeet(view.Scale);
-            var (placed, unplaced) = PipeTagLayout.PlaceAll(requests, obstacles, gap, limit, runs);
+            var (placed, unplaced) = PipeTagLayout.PlaceAll(requests, obstacles, gap, limit, runs, solids);
 
             foreach (string key in unplaced)
-                Remove(doc, created, created[key], deviations,
-                    "No hay ninguna posición libre entre 20 y 100 cm por encima o por debajo del eje: en todas pisaría otra etiqueta, " +
-                    "un texto o una tubería, conducto o bandeja modelada" +
-                    (limit is null ? "." : ", o quedaría fuera de la región de recorte."),
-                    "Libera espacio moviendo etiquetas o textos cercanos" + (limit is null ? "" : " o amplía la región de recorte") +
-                    ", y vuelve a ejecutar seleccionando solo este tramo.");
+                Remove(doc, created, created[key], deviations, NoRoomReason(limit is not null), NoRoomFix(limit is not null, "este tramo"));
 
             foreach (var placement in placed)
             {
@@ -323,9 +331,9 @@ internal static class MepCurveTagEngine
                 if (!created.TryGetValue(placement.Key, out var item)) continue;
                 actual.Add(ActualPlacement(item, placement, view, projector));
             }
-            foreach (string key in PipeTagLayout.Conflicts(actual, obstacles, gap, runs))
+            foreach (string key in PipeTagLayout.Conflicts(actual, obstacles, gap, runs, solids))
                 Remove(doc, created, created[key], deviations,
-                    "Tras colocarla, la etiqueta real de Revit pisaba otra etiqueta, un texto o un tramo modelado; se ha quitado para no dejar solapes.",
+                    "Tras colocarla, la etiqueta real de Revit pisaba otra etiqueta, un texto, una cota o un elemento modelado; se ha quitado para no dejar solapes.",
                     "Vuelve a ejecutar seleccionando solo este tramo, o colócala a mano.");
 
             foreach (var placement in placed)
@@ -337,29 +345,36 @@ internal static class MepCurveTagEngine
                 TagPoint a = projector.Project(item.Candidate.Line.GetEndPoint(0)), b = projector.Project(item.Candidate.Line.GetEndPoint(1));
                 if (!PipeTagLayout.IsAtAxisOffset(realHead, a, b, placement.AxisOffset))
                     note = (note.Length > 0 ? note + " · " : "") +
-                           $"Atención: Revit la dejó a {PipeTagRules.AxisOffsetText(PipeTagLayout.DistanceAboveAxis(realHead, a, b))}, no a {PipeTagRules.AxisOffsetText(placement.AxisOffset)}";
-                tagged.Add(PipeTagReportRow.From(profile, item.Candidate.Curve, item.Tag, symbol, item.Candidate.LengthMetres, placement, note));
+                           $"Atención: Revit no la dejó exactamente donde se calculó (desvío de {Math.Abs(PipeTagLayout.DistanceAboveAxis(realHead, a, b) - placement.AxisOffset) * 304.8:0} mm en el modelo)";
+                tagged.Add(PipeTagReportRow.From(profile, item.Candidate.Curve, item.Tag, symbol, item.Candidate.LengthMetres, placement, note,
+                    PipeTagRules.Orthogonality(b - a) == 1));
             }
 
             if (tagged.Count == 0)
             {
                 transaction.RollBack();
+                group.RollBack();
             }
             else if (transaction.Commit() != TransactionStatus.Committed)
             {
                 throw new InvalidOperationException("Revit no confirmó la transacción.");
             }
+            else
+            {
+                group.Assimilate();
+            }
         }
         catch (Exception ex)
         {
+            if (group.HasStarted() && !group.HasEnded()) group.RollBack();
             message = ex.ToString();
             RevitTaskDialog.Show(title, "No se ha etiquetado nada: " + ex.Message + "\n\nNo se ha modificado el modelo.");
             return Result.Failed;
         }
 
-        string status = tagged.Count > 0
+        string status = (tagged.Count > 0
             ? $"{tagged.Count} tramos etiquetados en la vista «{view.Name}». Ctrl+Z deshace todo el etiquetado."
-            : "No se ha podido etiquetar ningún tramo. No se ha modificado el modelo.";
+            : "No se ha podido etiquetar ningún tramo. No se ha modificado el modelo.") + SizeStatus(sizer, tagged.Count > 0);
         ShowReport(ui, view, profile, symbol, tagged.OrderBy(r => r.System, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.SortKey).ToList(), deviations, status);
         return tagged.Count > 0 ? Result.Succeeded : Result.Cancelled;
     }
@@ -455,7 +470,7 @@ internal static class MepCurveTagEngine
                 }
             }
         }
-        return new PipeTagPlacement { Key = item.Key, Head = head, Box = box, Kind = planned.Kind, LeaderEnd = leaderEnd, PipeParameter = planned.PipeParameter, AxisOffset = planned.AxisOffset };
+        return new PipeTagPlacement { Key = item.Key, Head = head, Box = box, Kind = planned.Kind, LeaderEnd = leaderEnd, PipeParameter = planned.PipeParameter, AxisOffset = planned.AxisOffset, EdgeGapMm = planned.EdgeGapMm };
     }
 
     private static void Remove(Document doc, Dictionary<string, CreatedTag> created, CreatedTag item,
@@ -565,11 +580,11 @@ internal static class MepCurveTagEngine
         return tagged;
     }
 
-    /// <summary>Existing tags, room/space tags and text notes in the view: new tags must not overlap them.</summary>
+    /// <summary>Existing tags, room/space tags, text notes and dimensions in the view: new tags must not overlap them.</summary>
     internal static List<TagBox> AnnotationBoxes(Document doc, View view, HashSet<ElementId> exclude, ViewProjector projector)
     {
         var boxes = new List<TagBox>();
-        foreach (var type in new[] { typeof(IndependentTag), typeof(SpatialElementTag), typeof(TextNote) })
+        foreach (var type in new[] { typeof(IndependentTag), typeof(SpatialElementTag), typeof(TextNote), typeof(Dimension) })
         {
             foreach (var element in new FilteredElementCollector(doc, view.Id).OfClass(type))
             {
@@ -609,7 +624,7 @@ internal static class MepCurveTagEngine
     }
 
     /// <summary>Half of the drawn width: outside diameter for pipes, diameter or width for ducts, trays and conduits.</summary>
-    private static double HalfWidth(Element element)
+    internal static double HalfWidth(Element element)
     {
         double outside = element.get_Parameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() ?? 0;
         if (outside > 0) return outside / 2;
@@ -660,6 +675,24 @@ internal static class MepCurveTagEngine
         PipeTagElementKind.Pipe => "Etiquétalo en una planta o sección donde el tramo se vea en longitud.",
         _ => "No requiere acción: se excluye por la regla de etiquetado."
     };
+
+    /// <summary>Why a tag found no free spot (shared by every tagging button).</summary>
+    internal static string NoRoomReason(bool cropped)
+        => $"No hay sitio libre a menos de {PipeTagRules.MmText(PipeTagRules.MaxEdgeGapMm)} (en el plano) del elemento: en todas las posiciones " +
+           "el texto pisaría otra etiqueta, un texto, una cota o un elemento modelado (tubería, conducto, bandeja, unión, accesorio, equipo, muro, pilar…), " +
+           "o la directriz cruzaría otra etiqueta o texto" + (cropped ? ", o quedaría fuera de la región de recorte." : ".");
+
+    internal static string NoRoomFix(bool cropped, string what)
+        => "Libera espacio moviendo etiquetas o textos cercanos" + (cropped ? " o amplía la región de recorte" : "") +
+           $", o usa una vista de escala mayor, y vuelve a ejecutar seleccionando solo {what}; o colócala a mano.";
+
+    /// <summary>Text size line of the report status: the size used and what was done with each tag family.</summary>
+    internal static string SizeStatus(TagTextSizer sizer, bool anyTagged)
+    {
+        if (!anyTagged) return "";
+        string notes = string.Join(" ", sizer.Notes);
+        return $"\nTexto de las etiquetas: {PipeTagRules.MmText(sizer.TargetMm)} en el plano (por la escala de la vista)." + (notes.Length > 0 ? " " + notes : "");
+    }
 
     internal static void Block(string title, string instruction, string content)
     {
@@ -776,12 +809,12 @@ internal sealed class PipeTagReportRow
     internal long SortKey { get; init; }
 
     internal static PipeTagReportRow From(MepTagProfile profile, MEPCurve curve, IndependentTag tag, FamilySymbol symbol,
-        double lengthMetres, PipeTagPlacement where, string note)
+        double lengthMetres, PipeTagPlacement where, string note, bool vertical)
     {
         string text;
         try { text = tag.TagText ?? ""; } catch (Exception) { text = ""; }
         string size = PipeTagReportRow.SafeText(() => profile.Size(curve));
-        string offset = PipeTagRules.AxisOffsetText(where.AxisOffset);
+        string offset = PipeTagRules.EdgeGapText(where.EdgeGapMm, where.AxisOffset, vertical);
         string placement = where.Kind switch
         {
             PipeTagPlacementKind.OnPipe => offset + ", centrada",
@@ -805,12 +838,11 @@ internal sealed class PipeTagReportRow
         };
     }
 
-    internal static string PlacementText(PipeTagPlacementKind kind) => kind switch
+    /// <summary>Placement of a family tag for the report: "Junto al símbolo, a 1 mm (en el plano)"…</summary>
+    internal static string PlacementText(PipeTagPlacementKind kind, double edgeGapMm) => kind switch
     {
-        PipeTagPlacementKind.OnPipe => "20 cm sobre el eje, centrada",
-        PipeTagPlacementKind.AlongPipe => "20 cm sobre el eje, desplazada a lo largo",
-        PipeTagPlacementKind.Beside => "Junto al elemento, sin tapar su símbolo",
-        _ => "Apartada con directriz"
+        PipeTagPlacementKind.OffsetWithLeader => $"Apartada con directriz, a {PipeTagRules.MmText(edgeGapMm)} del símbolo (en el plano)",
+        _ => $"Junto al símbolo sin taparlo, a {PipeTagRules.MmText(edgeGapMm)} (en el plano)"
     };
 
     internal static string SafeText(Func<string> read)

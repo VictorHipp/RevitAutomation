@@ -144,15 +144,15 @@ internal static class Program
         var ring = new List<TagBox> { f.Target, new(-3, 0.32, 3, 3), new(-3, -3, 3, -0.32), new(0.32, -3, 3, 3), new(-3, -3, -0.32, 3) };
         Check(FamilyTagLayout.Place(f, ring, new List<PipeTagPlacement>(), gap, null) is null, "family: element enclosed by texts -> reported, nothing crossed");
 
-        // Small texts on the 8 spots beside the symbol, with room further out -> leader to the element.
-        TagBox Shrink(TagBox b, double k) { var c = b.Center; double hw = b.Width * k / 2, hh = b.Height * k / 2; return new TagBox(c.X - hw, c.Y - hh, c.X + hw, c.Y + hh); }
-        var slots = new List<TagBox> { f.Target };
-        slots.AddRange(FamilyTagLayout.Candidates(f, gap).Take(FamilyTagLayout.Sides.Length).Select(c => Shrink(c.Box, 0.3)));
-        p = FamilyTagLayout.Place(f, slots, new List<PipeTagPlacement>(), gap, null);
-        Check(p is not null && p.Kind == PipeTagPlacementKind.OffsetWithLeader && p.LeaderEnd == f.Anchor, "family: no room beside -> leader to the element");
-        var l = PipeTagLayout.Leader(p!)!.Value;
-        Check(slots.Skip(1).All(o => !o.Overlaps(p!.Box, gap) && !o.IntersectsSegment(l.From, l.To, 0)), "family: leader tag and leader clear every text");
-        Check(PipeTagLayout.Conflicts(new[] { p! }, slots, gap).Count == 0, "family: leader may enter only its own symbol");
+        // An equipment box around the symbol, 3,7 mm wide on every side: no room beside -> leader across the equipment.
+        var around = new List<TagBox> { new(-0.9, -0.9, 0.9, 0.9) };
+        p = FamilyTagLayout.Place(f, obstacles, new List<PipeTagPlacement>(), gap, null, null, around);
+        Check(p is not null && p.Kind == PipeTagPlacementKind.OffsetWithLeader && p.LeaderEnd == f.Anchor && p.EdgeGapMm == 5, "family: no room within 3 mm -> 5 mm away with a leader across the equipment");
+        Check(p is not null && !p.Box.Overlaps(around[0], gap) && PipeTagLayout.Conflicts(new[] { p }, obstacles, gap, null, around).Count == 0, "family: the text never covers the equipment; the leader may cross it");
+        // A pipe passing just above the symbol: the text goes elsewhere, never on the pipe.
+        var pipeAbove = new List<RunSegment> { new(new TagPoint(-5, 0.6), new TagPoint(5, 0.6), 0.05) };
+        p = FamilyTagLayout.Place(f, obstacles, new List<PipeTagPlacement>(), gap, null, pipeAbove);
+        Check(p is not null && p.Kind == PipeTagPlacementKind.Beside && !PipeTagLayout.CoversRun(p.Box, pipeAbove, gap), "family: a pipe just above -> beside on another side, never on the pipe");
 
         // Another luminaire right next to it: a leader must not cross its symbol.
         var other = Fixture("B", 0, 1.0);
@@ -281,92 +281,115 @@ internal static class Program
         Check(!b.IntersectsSegment(new TagPoint(2, 0), new TagPoint(3, 1), 0), "segment beside the box");
 
         double gap = PipeTagRules.PaperGapFeet(50);
+        double mm = PipeTagRules.FeetPerPaperMm(50);
+        Check(Math.Abs(mm - gap) < 1e-12, "1 mm of paper at 1:50 = the gap");
 
-        // --- Rule: every run tag has its head 20 cm above the axis.
-        double up = PipeTagRules.AboveAxisFeet;
-        Check(Math.Abs(up * 0.3048 - 0.20) < 1e-12, "20 cm above the axis = 0.656 ft in model units");
+        // --- Text size by scale, copies of the tag family.
+        Check(new[] { 20, 50, 75, 100, 150, 200, 500 }.Select(PipeTagRules.TextPaperMm).SequenceEqual(new[] { 2.5, 2.5, 2.0, 2.0, 1.8, 1.8, 1.8 }),
+            "text size: up to 1:50 -> 2,5 mm; up to 1:100 -> 2 mm; smaller scales -> 1,8 mm");
+        Check(PipeTagRules.MmText(1.5) == "1,5 mm" && PipeTagRules.MmText(2) == "2 mm", "paper sizes written with decimal comma");
+        Check(PipeTagRules.SizedFamilyName("M_Etiqueta tubería", 2.5) == "M_Etiqueta tubería (RA 2,5 mm)", "copy name: family name + (RA 2,5 mm)");
+        Check(PipeTagRules.SizedFamilyName("M_Etiqueta tubería (RA 2,5 mm)", 2) == "M_Etiqueta tubería (RA 2 mm)", "copy of a copy keeps one suffix");
+        Check(PipeTagRules.SizedFamilyName("Tag: A/B", 1.8) == "Tag- A-B (RA 1,8 mm)", "characters not allowed in family names are replaced");
+        Check(PipeTagRules.ScaledTextSizes(new[] { 2.5, 1.25, 0 }, 2).SequenceEqual(new[] { 2.0, 1.0, 0 }), "texts of the family keep their proportion; the largest gets the target");
+        Check(PipeTagRules.SameTextSize(2.0, 2.04) && !PipeTagRules.SameTextSize(2.0, 2.1), "text already at the size (± 0,05 mm) -> family used as it is");
 
-        // --- Free drawing: 20 cm above the middle of the pipe, keeping the family's own offset.
+        // --- Distances on paper: closest first, leader only beyond 3 mm, never beyond 15 mm.
+        var gaps = PipeTagRules.EdgeGapsMm(PipeTagRules.FirstEdgeGapMm).ToList();
+        Check(gaps.First() == 1.5 && gaps.Last() == 15 && gaps.Count == 28, "gaps tried: 1,5, 2 … 15 mm of paper");
+        Check(PipeTagRules.EdgeGapText(1.5, 1, false) == "a 1,5 mm del tramo (en el plano), encima"
+              && PipeTagRules.EdgeGapText(2, -1, true) == "a 2 mm del tramo (en el plano), a la derecha", "report text of the placement");
+
+        // --- Free drawing: 1,5 mm above the run, centred, family offset kept.
         var r = Request("A", 0, 0, 10, 0);
         var p = PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null)!;
-        Check(p.Kind == PipeTagPlacementKind.OnPipe && Math.Abs(p.Head.X - 5) < 1e-12 && Math.Abs(p.Head.Y - up) < 1e-12 && p.LeaderEnd is null,
-            "free space: head 20 cm above the axis, centred, no leader");
-        Check(Math.Abs(p.Box.Center.Y - (up + 0.2)) < 1e-12, "the family offset between head and label is kept");
+        Check(p.Kind == PipeTagPlacementKind.OnPipe && p.LeaderEnd is null && Math.Abs(p.Box.Center.X - 5) < 1e-12 && Math.Abs(p.Box.MinY - 1.5 * mm) < 1e-12,
+            "free space: text 1,5 mm (paper) above the run, centred, no leader");
+        Check((p.Box.Center - p.Head) == (r.MeasuredBox.Center - r.MeasuredHead) && p.EdgeGapMm == 1.5, "the family offset between head and text is kept");
+        Check(PipeTagLayout.IsAtAxisOffset(p.Head, r.Start, r.End, p.AxisOffset), "recorded axis offset matches the head");
+        var big = Request("A100", 0, 0, 10, 0) is var q100 ? new PipeTagRequest { Key = "A100", Start = q100.Start, End = q100.End, MeasuredHead = q100.MeasuredHead, MeasuredBox = q100.MeasuredBox, FeetPerPaperMm = PipeTagRules.FeetPerPaperMm(100) } : null!;
+        var p100 = PipeTagLayout.Place(big, new List<TagBox>(), new List<PipeTagPlacement>(), PipeTagRules.PaperGapFeet(100), null)!;
+        Check(Math.Abs(p100.Box.MinY - 1.5 * 100 / 304.8) < 1e-12, "at 1:100 the same 1,5 mm of paper is twice as far in the model");
 
-        // Vertical run: 20 cm to its upper (left) side; diagonal run: 20 cm along its upper normal.
+        // Vertical run: to its left; diagonal: nearest corner of the text 1,5 mm from the axis.
         var pv = PipeTagLayout.Place(Request("V", 0, 0, 0, 10, 0.25, 1.0, 0), new List<TagBox>(), new List<PipeTagPlacement>(), gap, null)!;
-        Check(Math.Abs(pv.Head.X + up) < 1e-12 && Math.Abs(pv.Head.Y - 5) < 1e-12, "vertical run: head 20 cm to the upper (left) side");
-        var pd = PipeTagLayout.Place(Request("D", 0, 0, 7, 7), new List<TagBox>(), new List<PipeTagPlacement>(), gap, null)!;
-        Check(PipeTagLayout.IsAtAboveAxis(pd.Head, new TagPoint(0, 0), new TagPoint(7, 7)) && pd.Head.Y > 3.5, "diagonal run: head 20 cm above the axis");
-        Check(PipeTagLayout.IsAtAboveAxis(new TagPoint(5, up + 0.0004), new TagPoint(0, 0), new TagPoint(10, 0))
-              && !PipeTagLayout.IsAtAboveAxis(new TagPoint(5, up + 0.03), new TagPoint(0, 0), new TagPoint(10, 0))
-              && !PipeTagLayout.IsAtAboveAxis(new TagPoint(5, -up), new TagPoint(0, 0), new TagPoint(10, 0)),
-            "Revit check: ±5 mm accepted, 1 cm off or below the axis flagged");
+        Check(Math.Abs(pv.Box.MaxX + 1.5 * mm) < 1e-12 && Math.Abs(pv.Box.Center.Y - 5) < 1e-12, "vertical run: text 1,5 mm to its left");
+        var rd = Request("D", 0, 0, 7, 7);
+        var pd = PipeTagLayout.Place(rd, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null)!;
+        double nearest = new[] { new TagPoint(pd.Box.MinX, pd.Box.MinY), new TagPoint(pd.Box.MaxX, pd.Box.MinY), new TagPoint(pd.Box.MinX, pd.Box.MaxY), new TagPoint(pd.Box.MaxX, pd.Box.MaxY) }
+            .Min(c => PipeTagLayout.DistanceAboveAxis(c, rd.Start, rd.End));
+        Check(Math.Abs(nearest - 1.5 * mm) < 1e-9, "diagonal run: nearest corner of the text 1,5 mm above the axis");
 
-        // --- Middle occupied: slides along the pipe, still 20 cm above it.
-        var middleText = new List<TagBox> { new(4.2, 0.6, 5.8, 1.2) };
+        // Wide duct: the gap counts from its edge, not from its axis.
+        var wideRequest = new PipeTagRequest { Key = "W", Start = r.Start, End = r.End, MeasuredHead = r.MeasuredHead, MeasuredBox = r.MeasuredBox, HalfWidth = 1.0 };
+        var wide = new List<RunSegment> { new(new TagPoint(0, 0), new TagPoint(10, 0), 1.0) };
+        p = PipeTagLayout.Place(wideRequest, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, wide)!;
+        Check(Math.Abs(p.Box.MinY - (1.0 + 1.5 * mm)) < 1e-12 && !PipeTagLayout.CoversRun(p.Box, wide, gap), "wide duct: text 1,5 mm from its edge, never on it");
+
+        // --- Middle occupied: slides along the run at the same 1,5 mm.
+        var middleText = new List<TagBox> { new(4.2, 0.2, 5.8, 1.2) };
         p = PipeTagLayout.Place(r, middleText, new List<PipeTagPlacement>(), gap, null)!;
-        Check(p.Kind == PipeTagPlacementKind.AlongPipe && !p.Box.Overlaps(middleText[0], gap) && Math.Abs(p.Head.Y - up) < 1e-12,
-            "middle occupied: slides along the pipe, 20 cm above, without overlapping");
+        Check(p.Kind == PipeTagPlacementKind.AlongPipe && p.EdgeGapMm == 1.5 && !p.Box.Overlaps(middleText[0], gap), "middle occupied: slides along the run, still 1,5 mm away");
 
-        // --- Row at 20 cm occupied with a gap in the middle: further up with a leader through the gap.
-        var row = new List<TagBox> { new(-1, 0.6, 4.7, 0.9), new(5.3, 0.6, 11, 0.9) };
+        // --- Close spots full above and below, a hole in the texts above: just far enough, with a leader through the hole.
+        var row = new List<TagBox> { new(-1, 0.2, 4.7, 0.9), new(5.3, 0.2, 11, 0.9), new(-1, -3, 11, -0.05) };
         p = PipeTagLayout.Place(r, row, new List<PipeTagPlacement>(), gap, null);
-        Check(p is not null && p.Kind == PipeTagPlacementKind.OffsetWithLeader && p.LeaderEnd is not null, "row at 20 cm full: further up with a leader");
-        Check(p is not null && p.Head.Y > up && p.Box.MinY > 0.9, "the leader tag stays above the axis");
-        Check(p is not null && Math.Abs(p.AxisOffset * 0.3048 - 0.35) < 1e-9, "just enough: 35 cm, the first 5 cm step that clears the text");
+        Check(p is not null && p.Kind == PipeTagPlacementKind.OffsetWithLeader && p.LeaderEnd is { } le && Math.Abs(le.Y) < 1e-12, "close spots full: further away with a leader to the run");
+        Check(p is not null && p.EdgeGapMm == 6.5, "just enough: 6,5 mm, the first step that clears the texts");
         var leader = PipeTagLayout.Leader(p!)!.Value;
-        Check(Math.Abs(p!.LeaderEnd!.Value.Y) < 1e-12, "leader ends on the pipe");
-        Check(row.All(o => !o.IntersectsSegment(leader.From, leader.To, 0) && !o.Overlaps(p.Box, gap)), "leader and tag clear every text");
+        Check(row.All(o => !o.IntersectsSegment(leader.From, leader.To, 0) && !o.Overlaps(p!.Box, gap)), "leader and text clear every text");
 
-        // Whole band above the pipe occupied: goes below the axis, 20 cm, no leader.
+        // Band above occupied: 1,5 mm below, no leader (closer than going far above).
         var band = new List<TagBox> { new(-1, 0.03, 11, 1.2) };
         p = PipeTagLayout.Place(r, band, new List<PipeTagPlacement>(), gap, null);
-        Check(p is not null && p.LeaderEnd is null && Math.Abs(p.Head.Y + up) < 1e-12 && Math.Abs(p.AxisOffset + up) < 1e-12 && !p.Box.Overlaps(band[0], gap),
-            "band above occupied: 20 cm below the axis");
-
-        // Text covering the pipe line and the space above: below the axis too.
+        Check(p is not null && p.LeaderEnd is null && p.AxisOffset < 0 && p.EdgeGapMm == 1.5 && !p.Box.Overlaps(band[0], gap), "band above occupied: 1,5 mm below the run");
         var onLine = new List<TagBox> { new(-1, -0.02, 11, 0.6) };
         p = PipeTagLayout.Place(r, onLine, new List<PipeTagPlacement>(), gap, null);
-        Check(p is not null && p.AxisOffset < 0 && p.LeaderEnd is null, "text over the pipe line: tag below the axis, no leader crossing the text");
-
-        // Text all around up to 1 m above and below: beyond the 100 cm limit, so it is reported.
+        Check(p is not null && p.AxisOffset < 0 && p.LeaderEnd is null, "text over the run line: tag below, no leader crossing the text");
         var around = new List<TagBox> { new(-1, -3.6, 11, 3.6) };
-        Check(PipeTagLayout.Place(r, around, new List<PipeTagPlacement>(), gap, null) is null, "nothing free within 100 cm above or below: reported");
-        Check(PipeTagRules.AxisOffsetsFeet().Select(f => Math.Round(f * 30.48)).SequenceEqual(Enumerable.Range(0, 17).Select(i => 20.0 + 5 * i)),
-            "distances tried: 20, 25 … 100 cm");
-        Check(PipeTagRules.AxisOffsetText(-up) == "20 cm bajo el eje" && PipeTagRules.AxisOffsetText(up * 2) == "40 cm sobre el eje", "report text of the distance");
+        Check(PipeTagLayout.Place(r, around, new List<PipeTagPlacement>(), gap, null) is null, "nothing free within 15 mm above or below: reported");
 
-        // --- Modelled runs: a tag never covers a pipe (its own or another one).
+        // --- Modelled elements (solids): the text never covers them, a leader may cross them; annotations block both.
+        var equipment = new List<TagBox> { new(4, 0.1, 6, 1.5) };
+        p = PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, null, equipment);
+        Check(p is not null && p.Kind == PipeTagPlacementKind.AlongPipe && p.EdgeGapMm == 1.5 && !p.Box.Overlaps(equipment[0], gap), "equipment above the middle: the text slides along, never on it");
+        var solidBand = new List<TagBox> { new(-1, 0.1, 11, 1.0) };
+        var below = new List<TagBox> { new(-1, -3, 11, -0.05) };
+        p = PipeTagLayout.Place(r, below, new List<PipeTagPlacement>(), gap, null, null, solidBand);
+        Check(p is not null && p.LeaderEnd is not null && p.EdgeGapMm == 7.5 && !p.Box.Overlaps(solidBand[0], gap), "equipment all along: text just beyond it, leader across it");
+        Check(PipeTagLayout.Place(r, below.Concat(solidBand).ToList(), new List<PipeTagPlacement>(), gap, null) is null, "the same band as a text: the leader may not cross it -> reported");
+        Check(PipeTagLayout.Conflicts(new[] { p! }, below, gap, null, solidBand).Count == 0 && PipeTagLayout.Conflicts(new[] { p! }, below.Concat(solidBand).ToList(), gap).Count == 1,
+            "final check: leader across equipment accepted, across a text rejected");
+
+        // --- Modelled runs: never covered (its own or another one).
         double thin = 0.05;
+        var thinRequest = new PipeTagRequest { Key = "T", Start = r.Start, End = r.End, MeasuredHead = r.MeasuredHead, MeasuredBox = r.MeasuredBox, HalfWidth = thin };
         var lone = new List<RunSegment> { new(new TagPoint(0, 0), new TagPoint(10, 0), thin) };
-        p = PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, lone);
-        Check(p is not null && p.Kind == PipeTagPlacementKind.OnPipe && Math.Abs(p.AxisOffset - up) < 1e-12, "lone pipe: 20 cm above, centred");
-        var withNeighbour = new List<RunSegment>(lone) { new(new TagPoint(0, 0.9), new TagPoint(10, 0.9), thin) };
-        p = PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, withNeighbour);
-        Check(p is not null && Math.Abs(p.AxisOffset * 0.3048 - 0.35) < 1e-9 && p.LeaderEnd is not null && !PipeTagLayout.CoversRun(p.Box, withNeighbour, gap),
-            "pipe 27 cm above: tag goes up just enough (35 cm) with a leader, without covering it");
-        var wide = new List<RunSegment> { new(new TagPoint(0, 0), new TagPoint(10, 0), 1.0) };
-        p = PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, wide);
-        Check(p is not null && p.AxisOffset > up && !PipeTagLayout.CoversRun(p.Box, wide, gap), "wide duct: the tag clears its own drawn width");
+        p = PipeTagLayout.Place(thinRequest, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, lone);
+        Check(p is not null && p.Kind == PipeTagPlacementKind.OnPipe && Math.Abs(p.Box.MinY - (thin + 1.5 * mm)) < 1e-12, "lone pipe: 1,5 mm from its edge, centred");
+        var withNeighbour = new List<RunSegment>(lone) { new(new TagPoint(0, 0.6), new TagPoint(10, 0.6), thin) };
+        p = PipeTagLayout.Place(thinRequest, new List<TagBox>(), new List<PipeTagPlacement>(), gap, null, withNeighbour);
+        Check(p is not null && p.AxisOffset < 0 && p.LeaderEnd is null && !PipeTagLayout.CoversRun(p.Box, withNeighbour, gap),
+            "pipe 18 cm above: the closer free side (below, 1,5 mm) wins over a far spot with leader");
 
-        // Bundle of 8 parallel pipes 13.7 cm apart: no tag covers any pipe, bottom one goes below, top one stays at +20 cm.
+        // Bundle of 8 parallel pipes 13.7 cm apart.
         var bundleRuns = new List<RunSegment>();
         var bundle = new List<PipeTagRequest>();
         for (int i = 0; i < 8; i++)
         {
             double y = i * 0.45;
             bundleRuns.Add(new RunSegment(new TagPoint(0, y), new TagPoint(10, y), thin));
-            bundle.Add(Request("P" + i, 0, y, 10, y));
+            var b0 = Request("P" + i, 0, y, 10, y);
+            bundle.Add(new PipeTagRequest { Key = b0.Key, Start = b0.Start, End = b0.End, MeasuredHead = b0.MeasuredHead, MeasuredBox = b0.MeasuredBox, HalfWidth = thin });
         }
         var (bPlaced, bUnplaced) = PipeTagLayout.PlaceAll(bundle, new List<TagBox>(), gap, null, bundleRuns);
         Check(bPlaced.Count + bUnplaced.Count == 8, $"bundle: every pipe placed or reported ({bPlaced.Count} placed, {bUnplaced.Count} reported)");
         Check(bPlaced.All(x => !PipeTagLayout.CoversRun(x.Box, bundleRuns, gap)), "bundle: no tag covers any modelled pipe");
         Check(NoOverlap(bPlaced, new List<TagBox>(), gap), "bundle: no tag overlaps another");
-        Check(bPlaced.All(x => Math.Abs(x.AxisOffset) >= up - 1e-9 && Math.Abs(x.AxisOffset) <= 1.0 / 0.3048 + 1e-9), "bundle: every tag between 20 and 100 cm from its axis");
+        Check(bPlaced.All(x => x.EdgeGapMm >= 1.5 && x.EdgeGapMm <= 15 && (x.LeaderEnd is null) == (x.EdgeGapMm <= 3)), "bundle: 1,5-15 mm, leader only beyond 3 mm");
         Check(bPlaced.All(a => PipeTagLayout.Leader(a) is not { } bl || bPlaced.All(o => ReferenceEquals(o, a) || !o.Box.IntersectsSegment(bl.From, bl.To, 0))), "bundle: leaders cross no other tag");
-        Check(bPlaced.Single(x => x.Key == "P7") is { LeaderEnd: null } top && Math.Abs(top.AxisOffset - up) < 1e-12, "bundle: top pipe 20 cm above");
-        Check(bPlaced.Single(x => x.Key == "P0") is { LeaderEnd: null } bottom && Math.Abs(bottom.AxisOffset + up) < 1e-12, "bundle: bottom pipe 20 cm below (pipes cover all the space above)");
+        Check(bPlaced.Single(x => x.Key == "P7") is { LeaderEnd: null, EdgeGapMm: 1.5 } top && top.AxisOffset > 0, "bundle: top pipe 1,5 mm above");
+        Check(bPlaced.Single(x => x.Key == "P0") is { LeaderEnd: null, EdgeGapMm: 1.5 } bottom && bottom.AxisOffset < 0, "bundle: bottom pipe 1,5 mm below");
         Check(bPlaced.Where(x => x.LeaderEnd is null).All(x =>
             {
                 var q = bundle.Single(b => b.Key == x.Key);
@@ -374,7 +397,6 @@ internal static class Program
                 return bundleRuns.All(run => PipeTagLayout.DistanceToSegment(anchor, run.A, run.B) <= run.HalfWidth + 1e-6
                                              || PipeTagLayout.DistanceBetweenSegments(anchor, x.Box.Center, run.A, run.B) > run.HalfWidth);
             }), "bundle: a tag without leader never has another pipe between it and its own pipe");
-        Check(bPlaced.Any(x => x.LeaderEnd is not null), "bundle: tags pushed past other pipes carry a leader to their own pipe");
         Check(bPlaced.All(x => PipeTagLayout.IsAtAxisOffset(x.Head, bundle.Single(q => q.Key == x.Key).Start, bundle.Single(q => q.Key == x.Key).End, x.AxisOffset)),
             "bundle: recorded distance matches the head position");
 
@@ -385,14 +407,12 @@ internal static class Program
         // --- Crop region: tags must stay inside it.
         var crop = new TagBox(-1, -1, 11, 1.2);
         p = PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, crop);
-        Check(p is not null && crop.Contains(p.Box) && Math.Abs(p.Head.Y - up) < 1e-12, "tag 20 cm above stays inside the crop region");
-        Check(PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, new TagBox(-1, -0.1, 11, 0.5)) is null, "crop too tight for 20 cm: reported, not placed outside");
+        Check(p is not null && crop.Contains(p.Box) && p.EdgeGapMm == 1.5, "tag stays inside the crop region");
+        Check(PipeTagLayout.Place(r, new List<TagBox>(), new List<PipeTagPlacement>(), gap, new TagBox(-1, -0.1, 11, 0.45)) is null, "crop too tight: reported, not placed outside");
 
-        // --- Two close parallel pipes: both tagged 20 cm above their own axis, no overlap.
+        // --- Two close parallel pipes: both tagged, no overlap.
         var (placed, unplaced) = PipeTagLayout.PlaceAll(new[] { Request("low", 0, 0, 10, 0), Request("high", 0, 0.3, 10, 0.3) }, new List<TagBox>(), gap, null);
         Check(placed.Count == 2 && unplaced.Count == 0 && NoOverlap(placed, new List<TagBox>(), gap), "close parallel pipes: both tagged, no overlap");
-        Check(placed.Single(x => x.Key == "low").Head.Y is var lowY && Math.Abs(lowY - up) < 1e-12
-              && Math.Abs(placed.Single(x => x.Key == "high").Head.Y - (0.3 + up)) < 1e-12, "close parallel pipes: each tag 20 cm above its own axis");
 
         // --- Stress: dense grid of horizontal, vertical and diagonal pipes with existing annotations.
         var rnd = new Random(12345);
@@ -418,22 +438,21 @@ internal static class Program
         });
         Check(leadersClear, "stress: no leader crosses a tag or annotation");
         var byKey = requests.ToDictionary(x => x.Key);
-        Check(placed.Where(x => x.LeaderEnd is null).All(x => Math.Abs(Math.Abs(x.AxisOffset) - up) < 1e-12 && PipeTagLayout.IsAtAxisOffset(x.Head, byKey[x.Key].Start, byKey[x.Key].End, x.AxisOffset)),
-            "stress: every tag without leader has its head exactly 20 cm above or below its axis (horizontal, vertical and diagonal)");
-        Check(placed.Where(x => x.LeaderEnd is not null).All(x => Math.Abs(PipeTagLayout.DistanceAboveAxis(x.Head, byKey[x.Key].Start, byKey[x.Key].End)) is var d && d > up && d <= 1.0 / 0.3048 + 1e-9),
-            "stress: tags with leader are between 20 and 100 cm from the axis");
-        Check(placed.Count(x => x.LeaderEnd is null && x.AxisOffset > 0) >= placed.Count * 0.8, $"stress: most tags sit 20 cm above without leader ({placed.Count(x => x.LeaderEnd is null && x.AxisOffset > 0)} of {placed.Count})");
+        Check(placed.All(x => PipeTagLayout.IsAtAxisOffset(x.Head, byKey[x.Key].Start, byKey[x.Key].End, x.AxisOffset)), "stress: recorded distance matches every head");
+        Check(placed.All(x => (x.LeaderEnd is null) == (x.EdgeGapMm <= 3) && x.EdgeGapMm <= 15), "stress: leader only beyond 3 mm, never beyond 15 mm");
+        Check(placed.Count(x => x.LeaderEnd is null) >= placed.Count * 0.8, $"stress: most tags sit close without leader ({placed.Count(x => x.LeaderEnd is null)} of {placed.Count})");
         Check(PipeTagLayout.Conflicts(placed, existing, gap).Count == 0, "stress: final verification finds no conflict in a clean layout");
 
-        // Same dense drawing, now with the 400 pipes as modelled runs that no tag may cover.
+        // Same dense drawing with the 400 pipes as modelled runs and 80 equipment boxes that no text may cover.
         var stressRuns = requests.Select(q => new RunSegment(q.Start, q.End, 0.05)).ToList();
+        var stressSolids = Enumerable.Range(0, 80).Select(_ => { double x = rnd.NextDouble() * 60, y = rnd.NextDouble() * 60; return new TagBox(x, y, x + 0.8, y + 0.8); }).ToList();
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        var (rPlaced, rUnplaced) = PipeTagLayout.PlaceAll(requests, existing, gap, null, stressRuns);
+        var (rPlaced, rUnplaced) = PipeTagLayout.PlaceAll(requests, existing, gap, null, stressRuns, stressSolids);
         sw.Stop();
-        Check(rPlaced.Count + rUnplaced.Count == requests.Count, $"stress with runs: every pipe placed or reported ({rPlaced.Count} placed, {rUnplaced.Count} reported, {sw.ElapsedMilliseconds} ms)");
-        Check(rPlaced.All(x => !PipeTagLayout.CoversRun(x.Box, stressRuns, gap)) && NoOverlap(rPlaced, existing, gap), "stress with runs: no tag covers a pipe, a tag or a text");
-        Check(PipeTagLayout.Conflicts(rPlaced, existing, gap, stressRuns).Count == 0, "stress with runs: final verification agrees");
-        Check(rPlaced.All(x => Math.Abs(x.AxisOffset) >= up - 1e-9 && Math.Abs(x.AxisOffset) <= 1.0 / 0.3048 + 1e-9), "stress with runs: every tag 20-100 cm from its axis");
+        Check(rPlaced.Count + rUnplaced.Count == requests.Count, $"stress with runs and equipment: every pipe placed or reported ({rPlaced.Count} placed, {rUnplaced.Count} reported, {sw.ElapsedMilliseconds} ms)");
+        Check(rPlaced.All(x => !PipeTagLayout.CoversRun(x.Box, stressRuns, gap) && !PipeTagLayout.CoversSolid(x.Box, stressSolids, gap)) && NoOverlap(rPlaced, existing, gap),
+            "stress with runs and equipment: no text covers a pipe, equipment, tag or text");
+        Check(PipeTagLayout.Conflicts(rPlaced, existing, gap, stressRuns, stressSolids).Count == 0, "stress with runs and equipment: final verification agrees");
 
         // --- Final verification: if Revit moved a tag onto another, the later one is flagged, the first kept.
         var a1 = new PipeTagPlacement { Key = "first", Box = new TagBox(0, 0, 1, 0.3) };

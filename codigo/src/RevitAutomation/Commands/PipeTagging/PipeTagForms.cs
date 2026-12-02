@@ -30,14 +30,16 @@ internal sealed class PipeTagSetupForm : WF.Form
         var header = new WF.Label
         {
             Dock = WF.DockStyle.Top,
-            Height = 134,
+            Height = 170,
             Padding = new WF.Padding(10),
             Text = $"Vista: {viewName} (escala 1:{viewScale})\n\n" +
                    $"Se etiquetarán {toTag} tramos rectos de {profile.Nouns.Singular} de más de 15 cm.\n" +
                    $"{excluded.Count} elementos de la selección no se etiquetarán (lista de abajo): codos, tes, accesorios, tramos cortos o ya etiquetados.\n\n" +
-                   "Cada etiqueta se coloca 20 cm por encima del eje de su tramo; si ahí pisaría otra etiqueta, un texto o cualquier tubería, conducto o bandeja modelada, " +
-                   "se sube lo justo (hasta 100 cm, con directriz) y, si arriba no cabe, se pone debajo del eje con la misma regla. " +
-                   "Si aun así no cabe, no se crea y aparecerá en el reporter de desviaciones."
+                   $"Texto de las etiquetas: {PipeTagRules.MmText(PipeTagRules.TextPaperMm(viewScale))} en el plano (por la escala). Si la etiqueta elegida tiene otro tamaño, " +
+                   "se usa una copia suya con ese tamaño; la original no se toca.\n" +
+                   "Cada etiqueta se pone lo más cerca posible de su tramo (desde 1,5 mm en el plano, encima y si no debajo), sin pisar etiquetas, textos, cotas " +
+                   "ni nada modelado (tramos, uniones, accesorios, equipos, muros…, también de modelos vinculados). Si hay que apartarla más de 3 mm, lleva directriz; " +
+                   "si a 15 mm sigue sin sitio, no se crea y aparecerá en el reporter de desviaciones."
         };
 
         var typeRow = new WF.FlowLayoutPanel { Dock = WF.DockStyle.Top, Height = 40, Padding = new WF.Padding(8, 6, 8, 0) };

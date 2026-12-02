@@ -93,6 +93,10 @@ internal sealed class PipeTagRequest
     internal TagPoint End { get; init; }
     internal TagPoint MeasuredHead { get; init; }
     internal TagBox MeasuredBox { get; init; }
+    /// <summary>Half of the drawn width of the run (feet): the gap is measured from its edge, not from its axis.</summary>
+    internal double HalfWidth { get; init; }
+    /// <summary>Model feet per mm of paper (view scale / 304.8). 0 = derive it from the gap (1 mm of paper).</summary>
+    internal double FeetPerPaperMm { get; init; }
     internal double ProjectedLength => (End - Start).Length;
 }
 
@@ -111,6 +115,8 @@ internal sealed class PipeTagPlacement
     internal TagBox? Target { get; init; }
     /// <summary>Signed distance of the head from the run's axis (feet, + = upper side). 0 for point families.</summary>
     internal double AxisOffset { get; init; }
+    /// <summary>Free space between the text and the run's edge or the element's symbol, in mm of paper.</summary>
+    internal double EdgeGapMm { get; init; }
 }
 
 /// <summary>A modelled run (pipe, duct, tray, conduit) seen in the view: tags must not cover it. Leaders may cross it.</summary>
@@ -125,26 +131,84 @@ internal static class PipeTagRules
     /// <summary>Pipes within this angle of the view axes get a horizontal or vertical tag.</summary>
     internal const double OrthogonalToleranceDegrees = 1.0;
     /// <summary>
-    /// Run tags (pipe, duct, cable tray): head 20 cm above the run's axis, in model units, on the upper side of the view
-    /// (towards +Y; to the left for vertical runs). If there it would cover another tag, a text or any modelled run,
-    /// it goes up just enough (in 5 cm steps, up to 100 cm, with a leader); if the upper side is full, the same below the axis.
+    /// Distances measured on paper (mm of the printed sheet), so the drawing looks the same at any scale. The text of a
+    /// tag is placed as close as possible to its element: the free space between the text and the edge of the run (or
+    /// the element's symbol) grows in <see cref="EdgeStepMm"/> steps from <see cref="FirstEdgeGapMm"/> up to
+    /// <see cref="MaxEdgeGapMm"/>. Up to <see cref="NoLeaderMaxMm"/> the tag clearly belongs to its element; further away
+    /// it carries a leader to it. Beyond the maximum there is no room and the report says so.
     /// </summary>
-    internal const double AboveAxisMetres = 0.20;
-    internal const double MaxAxisOffsetMetres = 1.00;
-    internal const double AxisOffsetStepMetres = 0.05;
+    internal const double FirstEdgeGapMm = 1.5;
+    internal const double FamilyFirstEdgeGapMm = 1.0;
+    internal const double EdgeStepMm = 0.5;
+    internal const double NoLeaderMaxMm = 3.0;
+    internal const double MaxEdgeGapMm = 15.0;
+    /// <summary>Tolerance of the Revit check that the head really sits where it was planned (model units).</summary>
     internal const double AboveAxisToleranceMetres = 0.005;
-    internal static double AboveAxisFeet => AboveAxisMetres / 0.3048;
 
-    /// <summary>Head distances from the axis tried on each side, in feet: 20, 25, … 100 cm.</summary>
-    internal static IEnumerable<double> AxisOffsetsFeet()
+    /// <summary>Model feet per mm of paper at scale 1:<paramref name="viewScale"/>.</summary>
+    internal static double FeetPerPaperMm(int viewScale) => Math.Max(1, viewScale) / 304.8;
+
+    /// <summary>Gaps (paper mm) between the text and the element tried in order: closest first.</summary>
+    internal static IEnumerable<double> EdgeGapsMm(double first)
     {
-        int steps = (int)Math.Round((MaxAxisOffsetMetres - AboveAxisMetres) / AxisOffsetStepMetres);
-        for (int i = 0; i <= steps; i++) yield return (AboveAxisMetres + i * AxisOffsetStepMetres) / 0.3048;
+        int steps = (int)Math.Round((MaxEdgeGapMm - first) / EdgeStepMm);
+        for (int i = 0; i <= steps; i++) yield return first + i * EdgeStepMm;
     }
 
-    /// <summary>Text for the report: "20 cm sobre el eje", "45 cm bajo el eje"…</summary>
-    internal static string AxisOffsetText(double signedFeet)
-        => $"{Math.Abs(signedFeet) * 30.48:0.#} cm {(signedFeet >= 0 ? "sobre" : "bajo")} el eje";
+    /// <summary>"1,5 mm", "2 mm": Spanish decimal comma.</summary>
+    internal static string MmText(double mm)
+        => mm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + " mm";
+
+    /// <summary>
+    /// Text for the report: "a 1,5 mm del tramo (en el plano), encima" … The side is "encima/debajo" for horizontal and
+    /// diagonal runs and "a la izquierda/derecha" for vertical ones (the upper normal of a vertical run points left).
+    /// </summary>
+    internal static string EdgeGapText(double edgeGapMm, double signedAxisOffset, bool vertical)
+    {
+        string side = vertical ? (signedAxisOffset >= 0 ? "a la izquierda" : "a la derecha") : (signedAxisOffset >= 0 ? "encima" : "debajo");
+        return $"a {MmText(edgeGapMm)} del tramo (en el plano), {side}";
+    }
+
+    // ---------------------------------------------------------------- text size
+
+    /// <summary>
+    /// Height of the tag text on paper by view scale: up to 1:50 → 2,5 mm; up to 1:100 → 2 mm; smaller scales → 1,8 mm.
+    /// Revit keeps annotation sizes on paper, so this is the printed height at that scale.
+    /// </summary>
+    internal static double TextPaperMm(int viewScale) => viewScale <= 50 ? 2.5 : viewScale <= 100 ? 2.0 : 1.8;
+
+    /// <summary>Two text heights are the same size when they differ by less than this (mm).</summary>
+    internal const double TextSizeToleranceMm = 0.05;
+
+    internal static bool SameTextSize(double aMm, double bMm) => Math.Abs(aMm - bMm) < TextSizeToleranceMm;
+
+    /// <summary>Suffix that marks the copies made by RevitAutomation: " (RA 2 mm)".</summary>
+    private static readonly System.Text.RegularExpressions.Regex SizedSuffix = new(@"\s*\(RA [0-9]+(,[0-9]+)? mm\)$");
+
+    /// <summary>
+    /// Name of the copy of a tag family with its text at <paramref name="mm"/>: "M_Etiqueta tubería (RA 2 mm)". A copy of
+    /// a copy keeps one suffix. Characters that Revit or Windows do not accept in a family name are replaced by "-".
+    /// </summary>
+    internal static string SizedFamilyName(string familyName, double mm)
+    {
+        string baseName = SizedSuffix.Replace(familyName ?? "", "").Trim();
+        if (baseName.Length == 0) baseName = "Etiqueta";
+        var clean = new System.Text.StringBuilder(baseName.Length);
+        foreach (char c in baseName) clean.Append("\\/:*?\"<>|{}[];`~".IndexOf(c) >= 0 || char.IsControl(c) ? '-' : c);
+        return $"{clean} (RA {MmText(mm)})";
+    }
+
+    /// <summary>
+    /// New heights for the texts of a tag family so that the largest becomes <paramref name="targetMm"/> and the others
+    /// keep their proportion (a title twice the size of a subtitle stays twice). Empty or invalid sizes are kept.
+    /// </summary>
+    internal static List<double> ScaledTextSizes(IReadOnlyList<double> currentMm, double targetMm)
+    {
+        double largest = currentMm.Where(s => double.IsFinite(s) && s > 0).DefaultIfEmpty(0).Max();
+        if (largest <= 0) return currentMm.ToList();
+        double k = targetMm / largest;
+        return currentMm.Select(s => double.IsFinite(s) && s > 0 ? Math.Round(s * k, 3) : s).ToList();
+    }
 
     /// <summary>"Superior a 15 cm": strictly longer, with a tolerance for unit conversion noise.</summary>
     internal static bool IsLongEnough(double lengthMetres)
@@ -267,12 +331,11 @@ internal static class PipeTagLayout
         => new(obstacles, b => b);
     internal static TagSpatialList<PipeTagPlacement> IndexPlacements()
         => new(Array.Empty<PipeTagPlacement>(), PlacementBounds);
-    private static TagSpatialList<RunSegment>? IndexRuns(IReadOnlyList<RunSegment>? runs)
+    internal static TagSpatialList<RunSegment>? IndexRuns(IReadOnlyList<RunSegment>? runs)
         => runs is null ? null : new(runs, r => Grow(SegmentBounds(r.A, r.B), r.HalfWidth));
 
     /// <summary>Positions along the pipe, from the middle outwards, so tags stay centred when there is room.</summary>
     internal static readonly double[] AlongParameters = { 0.5, 0.375, 0.625, 0.25, 0.75, 0.125, 0.875 };
-    internal const int MaxLeaderSteps = 3;
 
     /// <summary>Unit normal of the pipe in the view, on the "upper" side (towards +Y, or -X for vertical pipes).</summary>
     internal static TagPoint UpperNormal(TagPoint start, TagPoint end)
@@ -288,34 +351,43 @@ internal static class PipeTagLayout
     /// <summary>Box of the tag when its head is moved to <paramref name="head"/> (rigid translation of the measured box).</summary>
     internal static TagBox BoxAt(PipeTagRequest request, TagPoint head) => request.MeasuredBox.Translate(head - request.MeasuredHead);
 
+    /// <summary>Model feet per mm of paper for a request (falls back to the gap, which is 1 mm of paper).</summary>
+    internal static double PaperMm(double feetPerPaperMm, double gap) => feetPerPaperMm > 0 ? feetPerPaperMm : gap / PipeTagRules.PaperGapMm;
+
     /// <summary>
-    /// Ordered candidates, all on the upper side of the run: head 20 cm above the axis at the middle, then 20 cm above
-    /// it further along the run, then (only if that row is full) further up with a leader to the axis.
+    /// Ordered candidates, closest to the run first: for each gap between the text and the run's edge (1,5 mm of paper,
+    /// then 2, 2,5 … 15 mm), the upper side (towards +Y; left for vertical runs) and then the lower side, each at the
+    /// middle of the run and then further along it. Up to 3 mm the tag goes without leader; further away it carries a
+    /// leader to its run. The text box is placed by its nearest edge, so wide ducts and tall tags keep the same gap.
     /// </summary>
     internal static IEnumerable<PipeTagPlacement> Candidates(PipeTagRequest request, double gap)
     {
         var normal = UpperNormal(request.Start, request.End);
-        double first = PipeTagRules.AboveAxisFeet;
-        // Upper side first (closest distance first, then along the run), then the same below the axis.
-        // The measured head sits on the pipe midpoint: keep the family's own offset between head and box.
-        foreach (double side in new[] { 1.0, -1.0 })
-            foreach (double distance in PipeTagRules.AxisOffsetsFeet())
-            {
-                bool atFirstRow = Math.Abs(distance - first) < 1e-9;
+        double mm = PaperMm(request.FeetPerPaperMm, gap);
+        var box = request.MeasuredBox;
+        // Distance from the box centre to its edge nearest the run, along the normal (works for diagonal runs too).
+        double support = box.Width / 2 * Math.Abs(normal.X) + box.Height / 2 * Math.Abs(normal.Y);
+        // The measured head keeps the family's own offset from its text box.
+        var headFromCentre = request.MeasuredHead - box.Center;
+        foreach (double edgeGap in PipeTagRules.EdgeGapsMm(PipeTagRules.FirstEdgeGapMm))
+        {
+            bool leader = edgeGap > PipeTagRules.NoLeaderMaxMm + 1e-9;
+            double distance = Math.Max(0, request.HalfWidth) + edgeGap * mm + support;
+            foreach (double side in new[] { 1.0, -1.0 })
                 foreach (double t in AlongParameters)
                 {
                     var anchor = request.Start.Lerp(request.End, t);
-                    var head = anchor + normal * (distance * side);
+                    var head = anchor + normal * (distance * side) + headFromCentre;
                     yield return new PipeTagPlacement
                     {
-                        Key = request.Key, Head = head, Box = BoxAt(request, head), PipeParameter = t, AxisOffset = distance * side,
-                        // At 20 cm the tag clearly belongs to its run; further away a leader to the axis says which run it is.
-                        Kind = !atFirstRow ? PipeTagPlacementKind.OffsetWithLeader
+                        Key = request.Key, Head = head, Box = BoxAt(request, head), PipeParameter = t,
+                        AxisOffset = DistanceAboveAxis(head, request.Start, request.End), EdgeGapMm = edgeGap,
+                        Kind = leader ? PipeTagPlacementKind.OffsetWithLeader
                             : Math.Abs(t - 0.5) < 1e-9 ? PipeTagPlacementKind.OnPipe : PipeTagPlacementKind.AlongPipe,
-                        LeaderEnd = atFirstRow ? null : anchor
+                        LeaderEnd = leader ? anchor : null
                     };
                 }
-            }
+        }
     }
 
     /// <summary>Signed distance of <paramref name="head"/> from the run's axis, positive on the upper side (feet).</summary>
@@ -325,10 +397,6 @@ internal static class PipeTagLayout
         var d = head - start;
         return d.X * n.X + d.Y * n.Y;
     }
-
-    /// <summary>True when <paramref name="head"/> is 20 cm (± 5 mm) above the axis.</summary>
-    internal static bool IsAtAboveAxis(TagPoint head, TagPoint start, TagPoint end)
-        => IsAtAxisOffset(head, start, end, PipeTagRules.AboveAxisFeet);
 
     /// <summary>True when <paramref name="head"/> is at <paramref name="signedOffset"/> (feet, + = above) from the axis, ± 5 mm.</summary>
     internal static bool IsAtAxisOffset(TagPoint head, TagPoint start, TagPoint end, double signedOffset)
@@ -347,13 +415,28 @@ internal static class PipeTagLayout
     internal static (TagPoint From, TagPoint To)? Leader(PipeTagPlacement placement)
         => placement.LeaderEnd is { } end ? (placement.Box.Center, end) : null;
 
-    /// <summary>True when the candidate clears every obstacle, every placed tag and every placed leader.</summary>
+    /// <summary>True when <paramref name="box"/> covers a modelled element's symbol (with <paramref name="gap"/>).</summary>
+    internal static bool CoversSolid(TagBox box, IReadOnlyList<TagBox>? solids, double gap)
+    {
+        if (solids is null) return false;
+        foreach (var solid in TagSpatialList<TagBox>.Near(solids, Grow(box, gap)))
+            if (box.Overlaps(solid, gap)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// True when the candidate clears every obstacle, every placed tag and every placed leader.
+    /// <paramref name="obstacles"/> are annotations (tags, texts, dimensions): neither the text nor the leader may cross them.
+    /// <paramref name="runs"/> (lines with width: pipes, ducts, walls, lines…) and <paramref name="solids"/> (boxes of
+    /// modelled elements: equipment, fittings, columns…) may not be covered by the text, but a leader may cross them.
+    /// </summary>
     internal static bool IsFree(PipeTagPlacement candidate, IReadOnlyList<TagBox> obstacles, IReadOnlyList<PipeTagPlacement> placed, double gap, TagBox? limit,
-        IReadOnlyList<RunSegment>? runs = null)
+        IReadOnlyList<RunSegment>? runs = null, IReadOnlyList<TagBox>? solids = null)
     {
         if (!candidate.Box.IsValid) return false;
         if (limit is { } crop && !crop.Contains(candidate.Box)) return false;
         if (CoversRun(candidate.Box, runs, gap)) return false;
+        if (CoversSolid(candidate.Box, solids, gap)) return false;
         var leader = Leader(candidate);
         foreach (var obstacle in TagSpatialList<TagBox>.Near(obstacles, Grow(PlacementBounds(candidate), gap)))
         {
@@ -372,21 +455,22 @@ internal static class PipeTagLayout
 
     /// <summary>First free candidate, or null when the tag cannot be placed without overlapping.</summary>
     internal static PipeTagPlacement? Place(PipeTagRequest request, IReadOnlyList<TagBox> obstacles, IReadOnlyList<PipeTagPlacement> placed, double gap, TagBox? limit,
-        IReadOnlyList<RunSegment>? runs = null)
+        IReadOnlyList<RunSegment>? runs = null, IReadOnlyList<TagBox>? solids = null)
     {
         // Only runs that any candidate could reach (large models have thousands of segments).
         List<RunSegment>? near = null;
         if (runs is not null)
         {
-            var b = request.MeasuredBox.Translate(request.Start.Lerp(request.End, 0.5) - request.MeasuredHead);
-            double reach = PipeTagRules.MaxAxisOffsetMetres / 0.3048 + Math.Max(b.Width, b.Height) + Math.Abs((b.Center - request.Start.Lerp(request.End, 0.5)).Length) + gap;
+            var b = request.MeasuredBox;
+            double reach = Math.Max(0, request.HalfWidth) + PipeTagRules.MaxEdgeGapMm * PaperMm(request.FeetPerPaperMm, gap)
+                           + Math.Max(b.Width, b.Height) + (request.MeasuredHead - b.Center).Length + gap;
             var zone = new TagBox(Math.Min(request.Start.X, request.End.X) - reach, Math.Min(request.Start.Y, request.End.Y) - reach,
                 Math.Max(request.Start.X, request.End.X) + reach, Math.Max(request.Start.Y, request.End.Y) + reach);
             near = TagSpatialList<RunSegment>.Near(runs, Grow(zone, 0)).Where(r => zone.IntersectsSegment(r.A, r.B, r.HalfWidth)).ToList();
         }
         return Candidates(request, gap)
             .Select(candidate => LeaderIfRunBetween(request, candidate, near))
-            .FirstOrDefault(candidate => IsFree(candidate, obstacles, placed, gap, limit, near));
+            .FirstOrDefault(candidate => IsFree(candidate, obstacles, placed, gap, limit, near, solids));
     }
 
     /// <summary>
@@ -405,7 +489,7 @@ internal static class PipeTagLayout
                 return new PipeTagPlacement
                 {
                     Key = candidate.Key, Head = candidate.Head, Box = candidate.Box, PipeParameter = candidate.PipeParameter,
-                    AxisOffset = candidate.AxisOffset, Kind = PipeTagPlacementKind.OffsetWithLeader, LeaderEnd = anchor
+                    AxisOffset = candidate.AxisOffset, EdgeGapMm = candidate.EdgeGapMm, Kind = PipeTagPlacementKind.OffsetWithLeader, LeaderEnd = anchor
                 };
         }
         return candidate;
@@ -433,16 +517,18 @@ internal static class PipeTagLayout
     /// Returns the placements and the keys that found no free position.
     /// </summary>
     internal static (List<PipeTagPlacement> Placed, List<string> Unplaced) PlaceAll(
-        IEnumerable<PipeTagRequest> requests, IReadOnlyList<TagBox> obstacles, double gap, TagBox? limit, IReadOnlyList<RunSegment>? runs = null)
+        IEnumerable<PipeTagRequest> requests, IReadOnlyList<TagBox> obstacles, double gap, TagBox? limit, IReadOnlyList<RunSegment>? runs = null,
+        IReadOnlyList<TagBox>? solids = null)
     {
         var placed = new List<PipeTagPlacement>();
         var unplaced = new List<string>();
         var obstacleIndex = IndexObstacles(obstacles);
         var placedIndex = IndexPlacements();
         var runIndex = IndexRuns(runs);
+        var solidIndex = solids is null ? null : IndexObstacles(solids);
         foreach (var request in requests.OrderByDescending(r => r.ProjectedLength).ThenBy(r => r.Key, StringComparer.Ordinal))
         {
-            var placement = Place(request, obstacleIndex, placedIndex, gap, limit, runIndex);
+            var placement = Place(request, obstacleIndex, placedIndex, gap, limit, runIndex, solidIndex);
             if (placement is null) unplaced.Add(request.Key);
             else { placed.Add(placement); placedIndex.Add(placement); }
         }
@@ -454,16 +540,17 @@ internal static class PipeTagLayout
     /// obstacle or an earlier tag. Earlier entries win, so removing the returned keys leaves no overlap.
     /// </summary>
     internal static List<string> Conflicts(IReadOnlyList<PipeTagPlacement> actual, IReadOnlyList<TagBox> obstacles, double gap,
-        IReadOnlyList<RunSegment>? runs = null)
+        IReadOnlyList<RunSegment>? runs = null, IReadOnlyList<TagBox>? solids = null)
     {
         var kept = IndexPlacements();
         var obstacleIndex = IndexObstacles(obstacles);
         var runIndex = IndexRuns(runs);
+        var solidIndex = solids is null ? null : IndexObstacles(solids);
         var conflicts = new List<string>();
         foreach (var placement in actual)
         {
             // Small tolerance: Revit boxes are rounded, so allow touching within 10 % of the gap.
-            if (IsFree(placement, obstacleIndex, kept, gap * 0.9, null, runIndex)) kept.Add(placement);
+            if (IsFree(placement, obstacleIndex, kept, gap * 0.9, null, runIndex, solidIndex)) kept.Add(placement);
             else conflicts.Add(placement.Key);
         }
         return conflicts;

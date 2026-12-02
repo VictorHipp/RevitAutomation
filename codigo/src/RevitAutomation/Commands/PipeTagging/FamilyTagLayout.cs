@@ -19,6 +19,8 @@ internal sealed class FamilyTagRequest
     internal TagPoint Anchor { get; init; }
     internal TagPoint MeasuredHead { get; init; }
     internal TagBox MeasuredBox { get; init; }
+    /// <summary>Model feet per mm of paper (view scale / 304.8). 0 = derive it from the gap (1 mm of paper).</summary>
+    internal double FeetPerPaperMm { get; init; }
 }
 
 internal static class FamilyTagRules
@@ -49,7 +51,6 @@ internal static class FamilyTagLayout
     {
         (0, 1), (1, 0), (0, -1), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)
     };
-    internal const int MaxLeaderSteps = 3;
 
     /// <summary>Tag box centred at <paramref name="centre"/> (rigid translation of the measured box) and the matching head.</summary>
     internal static (TagPoint Head, TagBox Box) At(FamilyTagRequest request, TagPoint centre)
@@ -79,46 +80,54 @@ internal static class FamilyTagLayout
         return new TagPoint(x, y);
     }
 
-    /// <summary>Ordered candidates: beside the symbol without leader, then further out with a leader to the element.</summary>
+    /// <summary>
+    /// Ordered candidates, closest first: for each gap between the text and the symbol (1 mm of paper, then 1,5, 2 … 15 mm),
+    /// the eight sides in reading order. Up to 3 mm the tag sits beside the symbol without leader; further away it carries
+    /// a leader to the element.
+    /// </summary>
     internal static IEnumerable<PipeTagPlacement> Candidates(FamilyTagRequest request, double gap)
     {
-        foreach (var side in Sides)
+        double mm = PipeTagLayout.PaperMm(request.FeetPerPaperMm, gap);
+        foreach (double edgeGap in PipeTagRules.EdgeGapsMm(PipeTagRules.FamilyFirstEdgeGapMm))
         {
-            var (head, box) = At(request, CentreBeside(request.Target, request.MeasuredBox, side, gap));
-            yield return new PipeTagPlacement { Key = request.Key, Head = head, Box = box, Kind = PipeTagPlacementKind.Beside, Target = request.Target };
-        }
-        double step = Math.Max(request.MeasuredBox.Width, request.MeasuredBox.Height) + gap;
-        for (int k = 1; k <= MaxLeaderSteps; k++)
-        {
+            bool leader = edgeGap > PipeTagRules.NoLeaderMaxMm + 1e-9;
+            // The first ring uses exactly the gap (a box at the gap does not overlap); the next ones add paper millimetres.
+            double distance = Math.Max(gap, edgeGap * mm);
             foreach (var side in Sides)
             {
-                var (head, box) = At(request, CentreBeside(request.Target, request.MeasuredBox, side, gap + k * step));
+                var (head, box) = At(request, CentreBeside(request.Target, request.MeasuredBox, side, distance));
                 yield return new PipeTagPlacement
                 {
-                    Key = request.Key, Head = head, Box = box, Kind = PipeTagPlacementKind.OffsetWithLeader,
-                    LeaderEnd = request.Anchor, Target = request.Target
+                    Key = request.Key, Head = head, Box = box, Target = request.Target, EdgeGapMm = edgeGap,
+                    Kind = leader ? PipeTagPlacementKind.OffsetWithLeader : PipeTagPlacementKind.Beside,
+                    LeaderEnd = leader ? request.Anchor : null
                 };
             }
         }
     }
 
-    internal static PipeTagPlacement? Place(FamilyTagRequest request, IReadOnlyList<TagBox> obstacles, IReadOnlyList<PipeTagPlacement> placed, double gap, TagBox? limit)
-        => Candidates(request, gap).FirstOrDefault(c => PipeTagLayout.IsFree(c, obstacles, placed, gap, limit));
+    internal static PipeTagPlacement? Place(FamilyTagRequest request, IReadOnlyList<TagBox> obstacles, IReadOnlyList<PipeTagPlacement> placed, double gap, TagBox? limit,
+        IReadOnlyList<RunSegment>? runs = null, IReadOnlyList<TagBox>? solids = null)
+        => Candidates(request, gap).FirstOrDefault(c => PipeTagLayout.IsFree(c, obstacles, placed, gap, limit, runs, solids));
 
     /// <summary>
     /// Places every request in a stable order (top to bottom, left to right, as the drawing is read).
-    /// <paramref name="obstacles"/> must already contain every symbol box so no tag covers another element.
+    /// The symbols of the selected elements must be in <paramref name="obstacles"/> or <paramref name="solids"/> so no tag
+    /// covers another element; <paramref name="runs"/> and <paramref name="solids"/> may be crossed by a leader.
     /// </summary>
     internal static (List<PipeTagPlacement> Placed, List<string> Unplaced) PlaceAll(
-        IEnumerable<FamilyTagRequest> requests, IReadOnlyList<TagBox> obstacles, double gap, TagBox? limit)
+        IEnumerable<FamilyTagRequest> requests, IReadOnlyList<TagBox> obstacles, double gap, TagBox? limit,
+        IReadOnlyList<RunSegment>? runs = null, IReadOnlyList<TagBox>? solids = null)
     {
         var placed = new List<PipeTagPlacement>();
         var unplaced = new List<string>();
         var obstacleIndex = PipeTagLayout.IndexObstacles(obstacles);
         var placedIndex = PipeTagLayout.IndexPlacements();
+        var runIndex = runs is null ? null : PipeTagLayout.IndexRuns(runs);
+        var solidIndex = solids is null ? null : PipeTagLayout.IndexObstacles(solids);
         foreach (var request in requests.OrderByDescending(r => Math.Round(r.Target.Center.Y, 3)).ThenBy(r => r.Target.Center.X).ThenBy(r => r.Key, StringComparer.Ordinal))
         {
-            var placement = Place(request, obstacleIndex, placedIndex, gap, limit);
+            var placement = Place(request, obstacleIndex, placedIndex, gap, limit, runIndex, solidIndex);
             if (placement is null) unplaced.Add(request.Key);
             else { placed.Add(placement); placedIndex.Add(placement); }
         }
