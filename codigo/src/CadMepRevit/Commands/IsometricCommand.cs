@@ -4,6 +4,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CadMepRevit.Core;
+using CadMepRevit.Revit;
 using CadMepRevit.Ui;
 using WF = System.Windows.Forms;
 
@@ -85,6 +86,11 @@ public class IsometricCommand : IExternalCommand
         }
         if (chosenLevels.Count == 0) chosenLevels.Add(planView.GenLevel);
 
+        // Sin tipos con uniones (codos, tes, transiciones) no se crea ninguna: como en CAD-REV, se ofrece «Preparar proyecto»
+        // (copia de la plantilla Sistemas lo que falte) antes de colocar nada.
+        if (!ProjectPreparer.OfferBefore(doc, Kind == MepKind.Conducto ? ModelScope.Conductos : ModelScope.Tuberias, out string? prepareNote))
+            return Result.Cancelled;
+
         // 3 · Colocar (una o varias viviendas iguales) y modelar.
         var log = new StringBuilder();
         log.AppendLine(Title.ToUpperInvariant());
@@ -95,6 +101,7 @@ public class IsometricCommand : IExternalCommand
                        $"{view.TotalLengthMm / 1000:0.00} m; bajantes: {(view.HasStack ? string.Join(", ", view.Stacks.Select(s => s.Name)) : "ninguna")}; " +
                        $"aparatos: {view.Fixtures.Count}" + (view.Material.Length > 0 ? $"; material {view.Material}" : "") + ".");
         log.AppendLine($"Niveles: {string.Join(", ", chosenLevels.Select(l => l.Name))}.");
+        if (prepareNote is not null) log.AppendLine(prepareNote);
         log.AppendLine();
         log.AppendLine("LECTURA DEL ISOMÉTRICO");
         foreach (var n in view.Notes.Distinct()) log.AppendLine("  " + n);

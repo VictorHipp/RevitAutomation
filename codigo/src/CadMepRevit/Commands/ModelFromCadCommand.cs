@@ -802,7 +802,9 @@ public class ModelFromCadCommand : IExternalCommand
         // Material de los rótulos («PVC»): el tipo de tubería cuyo nombre lo lleva, si lo hay.
         if (view.Kind == MepKind.Tuberia && view.Material.Length > 0 && plan.Layers.TryGetValue(view.Layer, out var layerPlan) &&
             catalog.Types.TryGetValue(layerPlan.Kind, out var types) &&
-            types.FirstOrDefault(t => t.Name.IndexOf(view.Material, StringComparison.OrdinalIgnoreCase) >= 0) is { } byMaterial)
+            // Solo si ese tipo tiene sus uniones: un tipo «PVC» sin codos ni tes dejaría la red sin unir.
+            types.FirstOrDefault(t => t.Name.IndexOf(view.Material, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                      catalog.FittingWarning(t.Name, t.Id) is null) is { } byMaterial)
         {
             plan.Layers[view.Layer] = new LayerPlan
             {
@@ -813,7 +815,7 @@ public class ModelFromCadCommand : IExternalCommand
             notes.Add($"Material de los rótulos «{view.Material}»: tipo de tubería «{byMaterial.Name}».");
         }
         else if (view.Kind == MepKind.Tuberia && view.Material.Length > 0)
-            notes.Add($"Material de los rótulos «{view.Material}»: no hay ningún tipo de tubería con ese nombre; se usa «{catalog.Types.GetValueOrDefault(view.Kind)?.FirstOrDefault()?.Name}».");
+            notes.Add($"Material de los rótulos «{view.Material}»: no hay ningún tipo de tubería con ese nombre que tenga sus uniones; se usa el tipo con uniones que elige el plan.");
 
         var typeIds = plan.Network.Segments.Select(s => plan.SegmentPipeTypes.GetValueOrDefault(s.Index)
             ?? plan.SegmentDuctTypes.GetValueOrDefault(s.Index) ?? plan.Layers[s.Layer].TypeId).OfType<ElementId>().Distinct().ToList();

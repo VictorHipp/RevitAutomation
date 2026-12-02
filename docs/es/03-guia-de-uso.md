@@ -40,6 +40,8 @@ Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qu
 3. **Haga clic donde va la bajante** de esa vivienda. Verá la red en planta con líneas provisionales: **Colocar aquí**, **Girar 90°** (hasta que encaje con la vivienda) o **Elegir otro punto**. Si el isométrico tiene otra bajante sin unir a la principal (por ejemplo BF-2), haga clic también en ella (Esc la deja donde la estima el dibujo).
 4. Haga clic en la bajante de la siguiente vivienda igual, y así con todas. **Esc** termina. Un solo **Ctrl+Z** lo deshace todo.
 
+Si al proyecto le faltan tipos de tubería o conducto con sus uniones (codos, tes, transiciones), antes de colocar se ofrece **Preparar proyecto**, como en CAD-REV: sin eso no se crea ninguna unión.
+
 Cómo se lee el isométrico:
 
 - Líneas a 30° y 150° del papel = los dos ejes horizontales; a 90° = verticales; una horizontal del papel = un tubo a 45° en planta. Las longitudes son las del dibujo (escala real).

@@ -40,6 +40,8 @@ If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es
 3. **Click where that dwelling's stack goes.** You see the network in plan with temporary lines: **Colocar aquí** (place here), **Girar 90°** (rotate until it fits the dwelling) or **Elegir otro punto** (pick another point). If the isometric has another stack not joined to the main one (e.g. BF-2), click on it too (Esc leaves it where the drawing estimates it).
 4. Click the stack of the next identical dwelling, and so on. **Esc** finishes. A single **Ctrl+Z** undoes everything.
 
+If the project lacks pipe or duct types with their fittings (elbows, tees, transitions), **Preparar proyecto** is offered before placing, as in CAD-REV: without it no fitting is created.
+
 How the isometric is read:
 
 - Lines at 30° and 150° on paper = the two horizontal axes; at 90° = vertical; a horizontal line on paper = a pipe at 45° in plan. Lengths are those of the drawing (full scale).
