@@ -110,26 +110,44 @@ public class IsometricCommand : IExternalCommand
         foreach (var f in view.Fixtures)
             log.AppendLine($"  Aparato {f.Name}: desagüe {(f.DiameterMm is double d ? $"Ø{d:0}" : "sin Ø")}" +
                            $"{(f.HeightMm is double h ? $" a {h:0} mm del suelo" : "")} («{f.Text}»).");
+        foreach (var c in view.Clashes)
+            log.AppendLine($"  CHOQUE sin resolver entre '{c.LayerA}' y '{c.LayerB}' ({-c.ClearanceMm:0} mm de solape) " +
+                           (view.PlanPoint(c.Point.X, c.Point.Y) is { } cp ? $"en X={cp.X / 1000:0.###}, Y={cp.Y / 1000:0.###} m de la planta" : $"en ({c.Point.X:0}, {c.Point.Y:0}) mm del isométrico") +
+                           $", a {c.Point.Z:0} mm del suelo: sepárelos a mano.");
         log.AppendLine();
 
-        // Colocación: un clic sobre la bajante del isométrico dibujado en el CAD (en cualquier punto de ella) o donde vaya
-        // en la planta. La red se modela ahí y queda seleccionada para moverla y girarla con las herramientas de Revit
-        // (Desplazar, Girar), con el ratón y a cualquier ángulo: el isométrico está dibujado a mano y un giro de 90° en 90°
-        // nunca encaja del todo.
+        // Colocación. Con rejilla de coordenadas («X=…», «Y=…»), sola: cada punto va a sus coordenadas de la planta, sobre el
+        // plano de planta vinculado si está (o, si no, en las coordenadas del proyecto). Sin rejilla, un clic sobre la bajante
+        // del isométrico dibujado en el CAD (en cualquier punto de ella) o donde vaya en la planta. En los dos casos la red
+        // queda seleccionada para moverla y girarla con el ratón si hiciera falta.
         double unitToMm = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
-        var (cadToProject, cadNote, _) = CadPlacement.Find(doc, path, drawing, unitToMm);
         string anchorName = view.Parts.FirstOrDefault(p => !p.Estimated)?.AnchorName ?? "salida";
         string anchorWhat = view.HasStack ? (Kind == MepKind.Conducto ? "el montante" : "la bajante") + " " + anchorName
             : "el punto de referencia (la cota «z=» o el punto más bajo del isométrico)";
-        XYZ click;
-        try
+        Transform placement;
+        string anchorNote, cadNote;
+        bool byCoordinates = view.Grid is not null;
+        if (view.Grid is not null)
         {
-            click = uidoc.Selection.PickPoint(Snaps,
-                $"{Title}: clic en {anchorWhat} de «{Short(view.Title)}» (sobre el isométrico del CAD, en cualquier punto de ella) o donde vaya en la planta. Esc cancela.");
+            (placement, anchorNote) = CoordinatePlacement(doc, view);
+            cadNote = "Posición por la " + view.Grid.Describe() + ".";
         }
-        catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
-        var (anchor, anchorNote) = Anchor(view, click, cadToProject, unitToMm, anchorWhat);
-        var placement = Placement(anchor, rotation);
+        else
+        {
+            Transform? cadToProject;
+            (cadToProject, cadNote, _) = CadPlacement.Find(doc, path, drawing, unitToMm);
+            XYZ click;
+            try
+            {
+                click = uidoc.Selection.PickPoint(Snaps,
+                    $"{Title}: clic en {anchorWhat} de «{Short(view.Title)}» (sobre el isométrico del CAD, en cualquier punto de ella) o donde vaya en la planta. Esc cancela.");
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
+            XYZ anchorPoint;
+            (anchorPoint, anchorNote) = Anchor(view, click, cadToProject, unitToMm, anchorWhat);
+            placement = Placement(anchorPoint, rotation);
+        }
+        var anchor = placement.Origin;
 
         int failures = 0;
         var created = new List<ElementId>();
@@ -148,7 +166,9 @@ public class IsometricCommand : IExternalCommand
             {
                 double? storey = StoreyMm(levels, level);
                 var pipes = view.Pipes.Concat(view.StackPieces(storey ?? 3000)).ToList();
-                log.AppendLine($"NIVEL {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro inicial {rotation:0}°");
+                log.AppendLine(byCoordinates
+                    ? $"NIVEL {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm del proyecto, por coordenadas"
+                    : $"NIVEL {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro inicial {rotation:0}°");
                 if (storey is null && view.HasStack)
                     log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
                 var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, placement, path);
@@ -177,7 +197,8 @@ public class IsometricCommand : IExternalCommand
         string file = SaveReport(log.ToString());
         Messages.Info($"«{Short(view.Title)}» modelado en {chosenLevels.Count} nivel(es): {created.Count} elementos, que quedan seleccionados.",
             (failures > 0 ? $"En {failures} nivel(es) Revit no pudo crearlo todo: vea el informe. " : "") +
-            "Ahora encájelo sobre el CAD con el ratón, sin deseleccionar:\n" +
+            (byCoordinates ? anchorNote + "\nSi aun así no cuadra, encájelo con el ratón, sin deseleccionar:\n"
+                           : "Ahora encájelo sobre el CAD con el ratón, sin deseleccionar:\n") +
             "• Mover: Desplazar (DE o MV), clic en la bajante y clic donde va.\n" +
             (wheel
                 ? $"• Girar: Ctrl + rueda del ratón, {IsoRotateMode.StepDegrees:0}° por muesca (Ctrl + Mayús + rueda: {IsoRotateMode.BigStepDegrees:0}°), " +
@@ -209,6 +230,34 @@ public class IsometricCommand : IExternalCommand
         var q = cadToProject.OfPoint(new XYZ(p.X * unitToMm / 304.8, p.Y * unitToMm / 304.8, 0));
         return (new XYZ(q.X, q.Y, 0), $"Clic sobre el isométrico dibujado: {anchorWhat} se coloca en su llegada tal como está dibujada " +
                                        $"(se corrige {flat.DistanceTo(new XYZ(q.X, q.Y, 0)) * 304.8:0} mm desde el clic).");
+    }
+
+    /// <summary>
+    /// Colocación por la rejilla de coordenadas: de mm locales del isométrico a pies del proyecto. Las coordenadas de la
+    /// planta se buscan sobre el CAD del proyecto con el que coinciden (el plano de planta de la instalación); si ninguno
+    /// coincide, son las del proyecto (origen interno de Revit).
+    /// </summary>
+    private static (Transform T, string Note) CoordinatePlacement(Document doc, IsoView view)
+    {
+        (double X, double Y) P(double x, double y) => view.PlanPoint(x, y)!.Value;
+        // Puntos de la red en coordenadas de la planta, para buscar el CAD sobre el que caen.
+        var samples = view.Pipes.SelectMany(p => new[] { p.Start, p.End }).Concat(view.Fixtures.Select(f => f.Point)).Concat(view.Stacks.Select(s => s.Point))
+            .Select(q => P(q.X, q.Y)).Select(q => (Math.Round(q.X / 50), Math.Round(q.Y / 50))).Distinct()
+            .Select(q => (q.Item1 * 50 / 304.8, q.Item2 * 50 / 304.8)).ToList();
+        var (cad, cadNote) = CadPlacement.FindByCoordinates(doc, samples);
+        var toProject = cad ?? Transform.Identity;
+        var o = P(0, 0); var x = P(1000, 0); var y = P(0, 1000);
+        var t = Transform.Identity;
+        t.Origin = toProject.OfPoint(new XYZ(o.X / 304.8, o.Y / 304.8, 0));
+        t.BasisX = toProject.OfVector(new XYZ((x.X - o.X) / 1000, (x.Y - o.Y) / 1000, 0));
+        t.BasisY = toProject.OfVector(new XYZ((y.X - o.X) / 1000, (y.Y - o.Y) / 1000, 0));
+        t.BasisZ = XYZ.BasisZ;
+        t.Origin = new XYZ(t.Origin.X, t.Origin.Y, 0);
+        string where = $"X={o.X / 1000:0.###}, Y={o.Y / 1000:0.###} m";
+        return (t, cad is not null
+            ? $"Colocado por las coordenadas del isométrico ({where} de la planta), {cadNote}."
+            : $"Colocado por las coordenadas del isométrico ({where}) tomadas como coordenadas del proyecto (origen interno de Revit): {cadNote}. " +
+              "Si el plano de planta de la instalación está vinculado en otra posición, vincúlelo y repita para que se coloque encima.");
     }
 
     private static readonly BuiltInCategory[] MepCategories =

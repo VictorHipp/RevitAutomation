@@ -145,8 +145,103 @@ public static class CadPlacement
         catch (Exception ex) { return (null, $"Posición: no se pudo leer el CAD vinculado ({ex.Message}); se usan las coordenadas del DWG. {uncheckedPoints}", present); }
     }
 
+    /// <summary>
+    /// ISO-REV con rejilla de coordenadas: de las coordenadas del isométrico (pies) al proyecto. Por orden:
+    /// <list type="number">
+    /// <item>Coordenadas del proyecto: los puntos caen sobre un CAD tal como está colocado en Revit (el plano 2D de la
+    /// instalación vinculado en su sitio). Transformación identidad.</item>
+    /// <item>Coordenadas del archivo CAD (las de su DWG), llevadas al proyecto con la posición de ese CAD (y su escala si se
+    /// vinculó con otra unidad).</item>
+    /// <item>Con <paramref name="fitByPoints"/> (puntos sueltos como mecanismos, que coinciden con bloques del plano): el
+    /// giro (a cualquier ángulo) y el desplazamiento con los que los puntos caen sobre los bloques del CAD.</item>
+    /// </list>
+    /// Si nada casa, null: se usan las coordenadas como las del proyecto (origen interno de Revit).
+    /// </summary>
+    public static (Transform? T, string Note) FindByCoordinates(Document doc, IReadOnlyList<(double X, double Y)> planFt, bool fitByPoints = false)
+    {
+        if (planFt.Count == 0) return (null, "sin puntos que comprobar");
+        var cads = new List<(ImportInstance Ii, string Name, List<(double X, double Y)> Vertices, List<(double X, double Y)> Inserts)>();
+        try
+        {
+            foreach (var ii in new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>())
+            {
+                var (vertices, inserts) = CadPoints(doc, ii);
+                if (vertices.Count + inserts.Count > 0)
+                    cads.Add((ii, $"'{doc.GetElement(ii.GetTypeId())?.Name ?? "CAD"}' ({(ii.IsLinked ? "vinculado" : "importado")})", vertices, inserts));
+            }
+        }
+        catch (Exception ex) { return (null, $"no se pudieron leer los CAD del proyecto ({ex.Message})"); }
+        if (cads.Count == 0) return (null, "no hay ningún CAD vinculado ni importado en el proyecto con el que comprobarlo");
+        int need = Math.Max(3, (int)Math.Ceiling(0.4 * planFt.Count));
+
+        // 1 · Coordenadas del proyecto: caen sobre el CAD tal como está colocado.
+        string best = "";
+        int bestHits = 0;
+        Transform? found = null;
+        foreach (var c in cads)
+        {
+            var reg = new CadRegistration(c.Vertices.Concat(c.Inserts), Ft(150));
+            int hits = planFt.Count(p => reg.Hit(p.X, p.Y));
+            if (hits > bestHits) { bestHits = hits; found = Transform.Identity; best = c.Name; }
+        }
+        if (found is not null && bestHits >= need)
+            return (found, $"son coordenadas del proyecto: {bestHits} de {planFt.Count} puntos caen sobre {best} tal como está colocado en Revit");
+
+        // 2 · Coordenadas del archivo CAD, con la posición del CAD en el proyecto.
+        int projectHits = bestHits;
+        found = null; bestHits = 0;
+        foreach (var c in cads)
+        {
+            var reg = new CadRegistration(c.Vertices.Concat(c.Inserts), Ft(150));
+            var t0 = c.Ii.GetTotalTransform();
+            // Vinculado con otra unidad que la del plano: su geometría está a otra escala.
+            foreach (double f in new[] { 1.0, 1000, 0.001, 100, 0.01, 10, 0.1 })
+            {
+                var t = Math.Abs(f - 1) < 1e-9 ? t0 : t0.ScaleBasis(f);
+                int hits = planFt.Count(p => { var q = t.OfPoint(new XYZ(p.X, p.Y, 0)); return reg.Hit(q.X, q.Y); });
+                if (hits <= bestHits) continue;
+                bestHits = hits;
+                found = t;
+                best = c.Name + (Math.Abs(f - 1) < 1e-9 ? "" : $", vinculado con otra unidad: escala {f:0.###} corregida");
+            }
+        }
+        if (found is not null && bestHits >= need)
+            return (found, $"son las coordenadas del archivo {best}: {bestHits} de {planFt.Count} puntos caen sobre sus líneas");
+        string direct = $"ningún CAD coincide con esas coordenadas (como coordenadas del proyecto, {projectHits} de {planFt.Count} puntos; " +
+                        $"como coordenadas del archivo, {bestHits})";
+        if (!fitByPoints) return (null, direct);
+
+        // 3 · Encaje por puntos (PointFit): giro a cualquier ángulo y desplazamiento, ajustado por mínimos cuadrados sobre
+        //     los bloques del CAD (o sus vértices, entonces solo de 90° en 90°: probar todos los ángulos sería muy lento).
+        (Transform T, RigidFit Fit, string Name)? fitted = null;
+        try
+        {
+            foreach (var c in cads)
+            {
+                bool blocks = c.Inserts.Count >= Math.Min(6, planFt.Count);
+                var targets = blocks ? c.Inserts : c.Vertices.Concat(c.Inserts).Distinct().Take(5000).ToList();
+                if (targets.Count < 3) continue;
+                var fit = PointFit.Rigid(planFt, targets, Ft(100), blocks && targets.Count <= 1500 ? 1 : 90);
+                if (fit is null || fit.Hits < Math.Max(6, (int)Math.Ceiling(0.4 * fit.Tried)) || fitted is { } f0 && f0.Fit.Hits >= fit.Hits) continue;
+                double r = fit.AngleDeg * Math.PI / 180;
+                var t = Transform.Identity;
+                t.BasisX = new XYZ(Math.Cos(r), Math.Sin(r), 0);
+                t.BasisY = new XYZ(-Math.Sin(r), Math.Cos(r), 0);
+                t.BasisZ = XYZ.BasisZ;
+                t.Origin = new XYZ(fit.Dx, fit.Dy, 0);
+                fitted = (t, fit, c.Name);
+            }
+        }
+        catch { /* el encaje es solo una ayuda */ }
+        if (fitted is not { } fx) return (null, direct);
+        double deg = (fx.Fit.AngleDeg % 360 + 360) % 360;
+        return (fx.T, $"{direct}; encajado por puntos sobre {fx.Name}: las coordenadas del isométrico están " +
+                      (Math.Min(deg, 360 - deg) < 0.05 ? "desplazadas" : $"giradas {deg:0.#}° y desplazadas") + " respecto a él; " +
+                      $"{fx.Fit.Hits} de {fx.Fit.Tried} puntos caen a menos de 10 cm de sus bloques (error mediano {fx.Fit.MedianError * 304.8:0} mm). Compruébelo");
+    }
+
     /// <summary>Vértices e inserciones del CAD en el proyecto (pies), también para vínculos de una sola vista.</summary>
-    private static (List<(double X, double Y)> Vertices, List<(double X, double Y)> Inserts) CadPoints(Document doc, ImportInstance ii)
+    internal static (List<(double X, double Y)> Vertices, List<(double X, double Y)> Inserts) CadPoints(Document doc, ImportInstance ii)
     {
         var vertices = new List<(double X, double Y)>();
         var inserts = new List<(double X, double Y)>();

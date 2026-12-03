@@ -33,16 +33,17 @@ If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es
 
 ### ISO-REV: from an isometric drawing to Revit
 
-**RevitAutomation › ISO-REV › Tuberías** (pipes) or **Conductos** (ducts) models the network drawn in a CAD **isometric**, with no need for a plan drawing of the network. Each button reads only the layers of its service: Tuberías (drainage, water supply…) and Conductos (HVAC, ventilation…).
+**RevitAutomation › ISO-REV › Tuberías** (pipes), **Conductos** (ducts) or **Electricidad** (electrical) models what is drawn in a CAD **isometric**, with no need for a plan drawing of the network. Each button reads only its own service: Tuberías (drainage; water supply with cold and hot water), Conductos (HVAC, ventilation…) and Electricidad (sockets, switches, lights and the panel; see below).
 
 1. Open the **plan view** of the level where the network goes and click the button. Choose the DWG or DXF.
 2. Choose the isometric from the list (named after its title, e.g. «Vivienda tipo 1A»). Below it you see what was read: runs, diameters, stacks, fixtures with their height and what is **SUPUESTO** (assumed). Tick the **levels** where it is repeated (by default, the view's level).
-3. **Click the stack** on the isometric drawn in the linked CAD, **anywhere along it**: the network is placed at the point where it reaches the stack, as drawn. You can also click where the stack goes in the plan (outside the isometric the click is used as it is).
-4. The network is modelled there, on the ticked levels, and **stays selected**. Fit it with the mouse without deselecting it:
+3. **If the isometric has a coordinate grid** (lines labelled «X=-25», «Y=40»… on the floor of the drawing), **it places itself**: every point goes to its plan coordinates, rotated according to the side the isometric was drawn from. The coordinates are those of where the 2D CAD sits: if the service's plan drawing is linked (or imported) in place, the network falls on top of it; if it was linked at another position, it is moved onto it with that offset. If there is no CAD to check against, the coordinates are taken as the project's (Revit's internal origin). No click is needed. Loose stacks (e.g. a BF-2 not joined to the main one) also go to their place.
+   **Without a grid**, **click the stack** on the isometric drawn in the linked CAD, **anywhere along it**: the network is placed at the point where it reaches the stack, as drawn. You can also click where the stack goes in the plan (outside the isometric the click is used as it is).
+4. The network is modelled on the ticked levels and **stays selected**. If needed, fit it with the mouse without deselecting it:
    - **Move** (`MV`; `DE` in Spanish Revit): click a point of the network (the stack) and click where it goes.
    - **Rotate**: **Ctrl + mouse wheel**, 1° per notch (**Ctrl + Shift + wheel**: 15°), around the stack, to any angle (the isometric is hand-drawn and almost never fits exact 90° rotations). It works while the network stays selected; once deselected, the wheel zooms again. Each rotation is undone with Ctrl+Z. Revit's **Rotate** (`RO`; `GI` in Spanish Revit) also works.
 
-   Elevations, slopes and diameters do not change when you move or rotate it. If the isometric has another stack not joined to the main one (e.g. BF-2), it stays where the drawing estimates it: select it and move it into place. For another identical dwelling, copy it (`CO`) or click the button again. One **Ctrl+Z** undoes the whole modelling.
+   Elevations, slopes and diameters do not change when you move or rotate it. Without a grid, if the isometric has another stack not joined to the main one (e.g. BF-2), it stays where the drawing estimates it: select it and move it into place. For another identical dwelling, copy it (`CO`) or click the button again. One **Ctrl+Z** undoes the whole modelling.
 
 If the project lacks pipe or duct types with their fittings (elbows, tees, transitions), **Preparar proyecto** is offered before placing, as in CAD-REV: without it no fitting is created.
 
@@ -51,11 +52,28 @@ How the isometric is read:
 - Lines at 30° and 150° on paper = the two horizontal axes; at 90° = vertical; a horizontal line on paper = a pipe at 45° in plan. Lengths are those of the drawing (full scale).
 - **Texts rule**: `z=-0,45` sets the elevation of the labelled point (next to the stack, the elevation where the network reaches it); `h=0,45 m` the drain height of each fixture (with its name above and a leader to its drop); `2 %` the slope; `Ø110` the diameter; `PVC` the pipe type if one has that name. In drainage, slopes rise from the stack towards the fixtures.
 - The **stack** is recognised by its layer (VERTICAL, BAJANTE, MONTANTE…) or its label («BF-1 Ø110»). Only this floor's piece is modelled: from 300 mm below the lowest arrival, with the height up to the level above, so repeating it on every floor gives a continuous stack.
+- **Coordinate grid**: «X=…» and «Y=…» labels next to the end of each line (or after a short tick in line with it), on any layer; its lines are never taken as pipes. The grid lies on the floor of the plan: each point's real elevation tells where it falls in plan. The report states the grid read and which CAD it was placed on.
+- **Water supply with cold and hot water** (layers with AF/AFS and ACS, or FRÍA and CALIENTE): two networks that are never joined to each other even if they touch on paper, each with its own system. A label «AFS Ø16 / ACS Ø16 h=0,55 m» gives the outlet of each at the foot of its drop (the one of its layer nearest the leader) with its diameter. If they are drawn at the same height, hot water goes **100 mm** above cold (recirculation 200 mm), except the outlets, which stay at the labelled height; then no pipe of one may touch a pipe of the other, and any remaining clash is listed in the report with its coordinates. Valves and the heat pump are not placed (pipes only).
 - **Ducts**: size «400x300» (width x height) or «Ø250» (round), each with the project duct type of its shape; no slope; «h=» gives the height of grilles and diffusers; risers are recognised by their layer or label («M-1 600x400», «MONTANTE…»).
 - Fixtures, grilles and the floor trap (bote sifónico) are not placed (only pipes and ducts). Where several pipes meet at one point (floor trap, two collectors at the same point of the stack) they are modelled unjoined and the report says so.
 - If the reader cannot open the DWG, save it as DXF in AutoCAD and choose the DXF.
 
 Report in `%LOCALAPPDATA%\CadMepRevit\ultimo_informe_isometrico.txt`.
+
+#### ISO-REV › Electricidad (electrical)
+
+Places the points of an **electrical isometric**: each socket, switch or light is drawn as a **vertical line from the floor** up to its height, with a label next to its top end, e.g. **«TC SALÓN · C2 · h 0,30»** (what and where, circuit, height in m). They need not be blocks or be on a particular layer.
+
+1. Open the **plan view** of the dwelling's level, click the button and choose the DWG or DXF; if it has several isometrics, choose one.
+2. With a coordinate grid, every point goes to its coordinates: on top of the linked electrical plan drawing if they match it (and if its coordinates are rotated or shifted relative to the plan, at any angle, it is fitted by the devices onto its blocks and the report gives the rotation and error, to be checked) or, otherwise, at the project coordinates. Without a grid, click where the panel goes and the rest is placed relative to it.
+3. What is placed and how:
+   - **TC** (socket), **I / IC / IX** (switch, two-way, intermediate), **AP** (wall light), named **appliances** (oven, hob, washing machine, hood, water heater…) and the **panel**: on the **face of the nearest wall** (also of linked architecture) at the labelled height, facing the room. If there is no wall within 700 mm, it is left free at its height and the report marks it SUPUESTO (assumed).
+   - **PL** (ceiling light point) and **DL** (downlight): at the **labelled height** (the ceiling is not searched).
+   - **Family**: the one loaded in the project whose name matches the label («toma», «conmutador», «horno», «downlight»…); otherwise the one in the family library or Revit's generic one of its class; an appliance with no family of its own uses a socket (marked generic in the report).
+   - The **circuit and the label** go into **Comments**, and the circuit also into the family's «Circuito» parameter if it has one.
+4. Everything stays selected: Move (`MV`) and Ctrl + wheel if needed. One Ctrl+Z undoes it.
+
+The isometric does not draw conduits or trunking: only the points are placed (conduits drawn in the plan drawing are modelled with **CAD-REV › Bandejas**). Report in `%LOCALAPPDATA%\CadMepRevit\ultimo_informe_isometrico_electricidad.txt`: each point with its family, how it was placed and its coordinates, and those not placed with the reason.
 
 ## 3.3 Elevations
 

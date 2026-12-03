@@ -9,7 +9,8 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 619 superadas, 0 fallidas (02-12-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 641 superadas, 0 fallidas (03-12-2026) | Fuera de Revit |
+| ISO-REV con rejilla de coordenadas: isométricos reales de saneamiento, fontanería y electricidad de 3 viviendas tipo, comparados con sus planos de planta | Las 9 rejillas leídas (±0,5 mm). Saneamiento: bajantes y aparatos a 0–4 cm de los del plano de planta. Fontanería: agua fría y caliente separadas (100 mm), tomas de las dos, 1 choque listado. Electricidad: 48–54 puntos por vivienda con circuito y altura; encajados por puntos sobre el plano de electricidad (giros de 58–90°, 25–32 mecanismos a menos de 10 cm). En Revit, pendiente | Fuera de Revit (03-12-2026) |
 | ISO-REV › Tuberías con un isométrico real de saneamiento de 3 viviendas tipo | Las 3 viviendas leídas en 3D: 21–23 tramos, 6 aparatos a su altura «h=», llegada a la bajante a −0,45, pendientes 2 %, Ø40–Ø110, dos bajantes en una de ellas; 10–13 codos y 3–5 tes por vivienda. En Revit, pendiente | Fuera de Revit (02-12-2026) |
 | Plano real de tuberías frigoríficas pegado como bloque (cubierta con 16 unidades exteriores) con el botón Tuberías | Antes «no hay nada que modele»; ahora 55 tramos y 39 codos con la medida de sus rótulos «3/8:5/8» y las 16 unidades exteriores. En Revit, pendiente | Fuera de Revit (30-11-2026) |
 | Plano pegado como bloque («A$C…», el que hace «Pegar como bloque» de AutoCAD): 7 planos de prueba metidos enteros en un bloque, tal cual y desplazado | Se leen y planifican igual que el plano suelto; en la comparación de planes solo cambian los pegados. En Revit, pendiente | Fuera de Revit (30-11-2026) |
@@ -26,6 +27,7 @@ Estado a **25-11-2026** (versión 1.0.0).
 
 Las actualizaciones del 19-11-2026, 25-11-2026 y 27-11-2026 aún deben comprobarse dentro de Revit 2023–2027:
 
+- 03-12-2026: **ISO-REV con coordenadas y Electricidad**: rejilla «X=/Y=» leída y colocación sola (encima del plano de planta vinculado o en las coordenadas del proyecto); fontanería con agua fría y caliente separadas y comprobación de choques; botón nuevo **Electricidad** (tomas, mecanismos y apliques en la cara del muro más cercano, luminarias a su altura, circuito en Comentarios). Compila en 2023–2027, 641 pruebas y comparación de planes sin cambios; **sin probar dentro de Revit**. Detalle en `codigo/docs/ESPEC_ISOREV_COORDENADAS_ELECTRICIDAD_2026-12-03.md`.
 - 02-12-2026: panel nuevo **ISO-REV** (Tuberías y Conductos; conductos probados solo con un isométrico sintético): vista previa y giro, clics en las bajantes, uniones, pendientes, bajadas a los aparatos, repetición en varios niveles y bajante continua entre plantas. Compila en 2023–2027 y pasan las pruebas (609) y la comparación de planes; **sin probar dentro de Revit**. Detalle en `codigo/docs/ESPEC_DESDE_ISOMETRICO_2026-12-02.md`.
 
 - Que la pestaña, los desplegables y las herramientas copiadas aparecen y funcionan en todas las versiones.
@@ -64,7 +66,7 @@ Revise `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados
 - Las alturas que no da la planta son `SUPUESTO` y hay que revisarlas.
 - Solo DWF 6 del espacio modelo (no DWFx).
 - En zonas muy densas (baños, junto a aparatos) pueden quedar sin unir algunos encuentros de 5 o 6 tubos; el informe los lista.
-- ISO-REV: solo isométricos a 30° y a una línea (los conductos a doble línea aún no) (no perspectiva caballera); no coloca aparatos ni el bote sifónico; los puntos donde llegan 3 o más tubos (bote, dos colectores al mismo punto de la bajante) quedan sin unir; dos bajantes sin unir entre sí necesitan un clic en cada una para su posición exacta.
+- ISO-REV: solo isométricos a 30° y a una línea (los conductos a doble línea aún no) (no perspectiva caballera); no coloca aparatos ni el bote sifónico; los puntos donde llegan 3 o más tubos (bote, dos colectores al mismo punto de la bajante) quedan sin unir; sin rejilla de coordenadas, una bajante sin unir a la principal queda donde la estima el dibujo. Electricidad: no modela tubos ni canalizaciones (no están en el isométrico); la cara del muro se busca a menos de 700 mm.
 
 ## 7.4 Posibles siguientes pasos
 

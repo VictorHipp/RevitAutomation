@@ -72,6 +72,35 @@ public sealed class IsoView
 
     /// <summary>Rectángulo del isométrico en el dibujo (unidades del dibujo), para que el usuario lo identifique.</summary>
     public (double MinX, double MinY, double MaxX, double MaxY) DrawingBox { get; internal set; }
+
+    /// <summary>
+    /// Rejilla de coordenadas del isométrico («X=-25», «Y=40»…), si la tiene: con ella cada punto tiene sus coordenadas de
+    /// la planta y la red se coloca sola. null = sin rejilla (se coloca con un clic).
+    /// </summary>
+    public IsoGrid? Grid { get; internal set; }
+    /// <summary>Punto del papel bajo la llegada principal, en el suelo (la rejilla está en el suelo de la planta).</summary>
+    public (double X, double Y) FloorOrigin { get; internal set; }
+    /// <summary>Milímetros por unidad del dibujo.</summary>
+    public double UnitToMm { get; internal set; } = 1;
+    /// <summary>
+    /// Varias instalaciones en el mismo isométrico (agua fría y caliente…): cada tramo conserva su capa y se modela en su
+    /// sistema. Si no, toda la red va en <see cref="Layer"/>.
+    /// </summary>
+    public bool SeveralServices { get; internal set; }
+    /// <summary>Choques que quedan entre instalaciones distintas (punto local en mm, holgura negativa, capas).</summary>
+    public List<(P3 Point, double ClearanceMm, string LayerA, string LayerB)> Clashes { get; } = new();
+
+    /// <summary>
+    /// Coordenadas de la planta (mm, en el sistema de la rejilla: normalmente el del plano de planta de la instalación)
+    /// de un punto local de la red (mm). null si el isométrico no tiene rejilla.
+    /// </summary>
+    public (double X, double Y)? PlanPoint(double xMm, double yMm)
+    {
+        if (Grid is null) return null;
+        var (u, v) = IsometricReader.Project(new P3(xMm / UnitToMm, yMm / UnitToMm, 0));
+        var c = Grid.ToCoords((FloorOrigin.X + u, FloorOrigin.Y + v));
+        return (c.X * Grid.UnitMm, c.Y * Grid.UnitMm);
+    }
     public double TotalLengthMm => Pipes.Sum(p => p.Length);
     /// <summary>Detalle de la lectura (cada tramo del papel con su dirección y los anillos que no cierran), para el informe.</summary>
     public List<string> Trace { get; } = new();
@@ -118,6 +147,8 @@ public static class IsometricReader
     public const double StackBelowArrivalMm = 300;
     /// <summary>Diámetro que se supone en tramos sin rótulo ni vecino rotulado (mm).</summary>
     public const double DefaultDiameterMm = 50;
+    /// <summary>Agua caliente (y retorno) por encima de la fría: separación en altura entre ejes (mm).</summary>
+    public const double ServiceSeparationMm = 100;
 
     private static readonly Regex Diameter = new(@"(?:Ø|∅|ø|DN|D\s*=)\s*(\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase);
     /// <summary>Medida de conducto rectangular «400x300», «400 × 300» (ancho x alto, mm).</summary>
@@ -227,8 +258,11 @@ public static class IsometricReader
     {
         double k = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
         double tol = Math.Max(2.0, 10.0 / k);   // 10 mm en unidades del dibujo
-        var runLayers = drawing.Segments.Where(s => MepKinds.Suggest(s.Layer) is var kind && kind is not (MepKind.NoImportar or MepKind.Muro) &&
-                                                    (accept is null || accept(kind))).ToList();
+        // Rejillas de coordenadas: sitúan el isométrico en la planta; sus líneas no son tramos aunque estén en otra capa.
+        var grids = IsoGrids.Find(drawing);
+        var gridSegments = grids.SelectMany(g => g.GridSegments).ToHashSet();
+        var runLayers = drawing.Segments.Where((s, i) => !gridSegments.Contains(i) && MepKinds.Suggest(s.Layer) is var kind &&
+                                                         kind is not (MepKind.NoImportar or MepKind.Muro) && (accept is null || accept(kind))).ToList();
 
         // 1 · Tramos del papel partidos donde otro acaba en su interior (uniones en T) y nudos fusionados.
         var lines = runLayers.Select(s => new Line2((s.Start.X, s.Start.Y), (s.End.X, s.End.Y), s.Layer, s.EntityIndex)).Where(l => Dist(l.A, l.B) > tol)
@@ -239,16 +273,19 @@ public static class IsometricReader
         lines = SplitAtTees(lines, Math.Max(1.0 / k, 1e-6), tol);
         lines = PruneStubs(lines, tol, 100 / k);
         var nodes = new List<(double X, double Y)>();
-        int Node((double X, double Y) p)
+        // Agua fría, caliente y retorno no se unen entre sí aunque sus líneas se toquen en el papel.
+        var nodeGroup = new List<int>();
+        int Node((double X, double Y) p, int group)
         {
-            for (int i = 0; i < nodes.Count; i++) if (Dist(nodes[i], p) <= tol) return i;
+            for (int i = 0; i < nodes.Count; i++) if (nodeGroup[i] == group && Dist(nodes[i], p) <= tol) return i;
             nodes.Add(p);
+            nodeGroup.Add(group);
             return nodes.Count - 1;
         }
         var edges = new List<Edge>();
         foreach (var l in lines)
         {
-            int a = Node(l.A), b = Node(l.B);
+            int a = Node(l.A, ServiceGroup(l.Layer)), b = Node(l.B, ServiceGroup(l.Layer));
             if (a == b) continue;
             var (vec, dir) = Vector(nodes[b].X - nodes[a].X, nodes[b].Y - nodes[a].Y);
             edges.Add(new Edge { A = a, B = b, Layer = l.Layer, Vector = vec, Direction = dir, Length2D = Dist(nodes[a], nodes[b]) });
@@ -329,16 +366,16 @@ public static class IsometricReader
             .Where(s => MepKinds.Suggest(s.Layer) == MepKind.NoImportar).ToList();
         var views = new List<IsoView>();
         foreach (string key in groupOrder)
-            views.Add(BuildView(key, groups[key], components, componentEdges, edges, nodes, drawing, labelSegments, k, tol));
+            views.Add(BuildView(key, groups[key], components, componentEdges, edges, nodes, drawing, labelSegments, k, tol, grids));
         return views;
     }
 
     // ---------------------------------------------------------------- un isométrico
 
     private static IsoView BuildView(string title, List<int> comps, List<List<int>> components, List<List<int>> componentEdges, List<Edge> edges,
-        List<(double X, double Y)> nodes, CadDrawing drawing, List<CadSegment> labelSegments, double k, double tol)
+        List<(double X, double Y)> nodes, CadDrawing drawing, List<CadSegment> labelSegments, double k, double tol, List<IsoGrid> grids)
     {
-        var view = new IsoView { Title = title };
+        var view = new IsoView { Title = title, UnitToMm = k };
         var nodeSet = comps.SelectMany(c => components[c]).ToHashSet();
         var edgeIds = comps.SelectMany(c => componentEdges[c]).ToList();
         foreach (int e in edgeIds)
@@ -350,6 +387,17 @@ public static class IsometricReader
         view.Layer = layerLength.Where(kv => !StackLayer.IsMatch(kv.Key)).OrderByDescending(kv => kv.Value).Select(kv => kv.Key).FirstOrDefault()
                      ?? layerLength.OrderByDescending(kv => kv.Value).First().Key;
         view.Kind = MepKinds.Suggest(view.Layer);
+        // Rejilla de coordenadas: la que cae sobre el isométrico (o la más cercana, a menos de 3 m).
+        double GridDistance(IsoGrid g) => Math.Sqrt(Math.Pow(Math.Max(0, Math.Max(g.Box.MinX - maxX, minX - g.Box.MaxX)), 2) +
+                                                    Math.Pow(Math.Max(0, Math.Max(g.Box.MinY - maxY, minY - g.Box.MaxY)), 2));
+        view.Grid = grids.Where(g => GridDistance(g) * k <= 3000).OrderBy(GridDistance)
+            .ThenByDescending(g => Math.Max(0, Math.Min(g.Box.MaxX, maxX) - Math.Max(g.Box.MinX, minX)) * Math.Max(0, Math.Min(g.Box.MaxY, maxY) - Math.Max(g.Box.MinY, minY)))
+            .FirstOrDefault();
+        // Varias instalaciones a presión (agua fría, caliente, retorno…) en el mismo isométrico: cada una en su capa y sistema.
+        var serviceOf = layerLength.Keys.ToDictionary(l => l, l => PipeNetworks.Recognize(l));
+        var services = layerLength.Keys.Where(l => !StackLayer.IsMatch(l)).Select(l => serviceOf[l]).Where(s => s != PipeService.Unknown).Distinct().ToList();
+        view.SeveralServices = view.Kind == MepKind.Tuberia && services.Count >= 2 && !services.Any(PipeNetworks.IsDrainage);
+        PipeService ServiceOf(int e) => serviceOf.GetValueOrDefault(edges[e].Layer);
 
         // Textos del isométrico: los que caen en su rectángulo ampliado.
         double margin = 2500 / k;
@@ -498,7 +546,10 @@ public static class IsometricReader
         foreach (var t in runLabels)
         {
             var c = (t.Center.X, t.Center.Y);
-            int best = edgeIds.Where(e => !edges[e].Stack)
+            // «AFS Ø32» va al tramo de agua fría aunque el de caliente pase más cerca.
+            var named = view.SeveralServices ? PipeNetworks.Recognize(t.Value) : PipeService.Unknown;
+            bool ServiceFits(int e) => named == PipeService.Unknown || ServiceOf(e) == named || !edgeIds.Any(o => ServiceOf(o) == named);
+            int best = edgeIds.Where(e => !edges[e].Stack && ServiceFits(e))
                 .OrderBy(e => SegmentDistance(c, nodes[edges[e].A], nodes[edges[e].B]) * (AlongText(t, edges[e], nodes) ? 1 : 1.6))
                 .Select(e => (int?)e).FirstOrDefault() ?? -1;
             if (best < 0 || SegmentDistance(c, nodes[edges[best].A], nodes[edges[best].B]) > 10 * textH) continue;
@@ -512,29 +563,49 @@ public static class IsometricReader
         }
         view.Material = materials.GroupBy(m => m).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault() ?? "";
 
-        // ---- 3 · Aparatos: rótulos con «h=», con su nombre encima, unidos por su directriz al extremo alto de su bajada.
-        // Extremo libre de una vertical: arriba en tuberías (desagüe o toma del aparato); en conductos también abajo (rejilla, difusor).
+        // ---- 3 · Aparatos: rótulos con «h=», con su nombre encima, unidos por su directriz al extremo libre de su bajada.
+        // Extremo libre de una vertical: arriba en saneamiento (desagüe del aparato); en agua (fría, caliente) y conductos,
+        // el de abajo o el de arriba (la toma del aparato, la rejilla).
         var freeTops = nodeSet.Where(n => adjacency[n].Count == 1 && edges[adjacency[n][0]].Direction == "vertical" && !edges[adjacency[n][0]].Stack
-                                          && (view.Kind != MepKind.Tuberia || drawn[n].Z > drawn[Other(adjacency[n][0], n)].Z)).ToList();
+                                          && (!view.Gravity || drawn[n].Z > drawn[Other(adjacency[n][0], n)].Z)).ToList();
         var used = new HashSet<int>();
         var fixtureAt = new Dictionary<int, (string Name, double? H, double? D, string Text)>();
         foreach (var t in texts.Where(t => HeightLabel.IsMatch(t.Value)))
         {
-            int? node = LeaderTarget(t, labelSegments, textH, k)
-                is { } end ? nodeSet.Where(n => Dist(nodes[n], end) <= Math.Max(tol * 4, 2 * textH)).OrderBy(n => Dist(nodes[n], end)).Cast<int?>().FirstOrDefault() : null;
-            node ??= freeTops.Where(n => !used.Contains(n)).OrderBy(n => Dist(nodes[n], (t.Center.X, t.Center.Y))).Cast<int?>().FirstOrDefault();
-            if (node is not int target) { view.Notes.Add($"Rótulo «{Clean(t.Value)}» sin aparato en el dibujo: no se usa."); continue; }
-            used.Add(target);
             string name = texts.Where(o => o != t && !HeightLabel.IsMatch(o.Value) && !Diameter.IsMatch(o.Value)
                                            && Math.Abs(o.Position.X - t.Position.X) < 6 * textH && o.Position.Y > t.Position.Y && o.Position.Y - t.Position.Y < 3 * textH)
                 .OrderBy(o => o.Position.Y - t.Position.Y).Select(o => Clean(o.Value)).FirstOrDefault() ?? "Aparato";
-            fixtureAt[target] = (name, ParseLevel(t.Value, true), ParseDiameter(t.Value), Clean(t.Value));
-            if (ParseDiameter(t.Value) is double d && parent.TryGetValue(target, out int drop) && edges[drop].Run >= 0)
-                foreach (int e in runs[edges[drop].Run].Where(e => edges[e].Diameter is null))
+            var leaderEnd = LeaderTarget(t, labelSegments, textH, k);
+            var targets = new List<(int Node, double? D)>();
+            // «AFS Ø16 / ACS Ø16 h=0,55 m»: una toma por instalación, cada una la bajada de su capa más cercana a la directriz.
+            var perService = view.SeveralServices ? DiametersByService(t.Value) : new List<(PipeService Service, double Mm)>();
+            if (perService.Count > 0)
+            {
+                var near = leaderEnd ?? (t.Center.X, t.Center.Y);
+                foreach (var (service, d) in perService)
                 {
-                    edges[e].Diameter = d;
-                    edges[e].SizeSource = $"desagüe de {name}";
+                    int? n = freeTops.Where(x => !used.Contains(x) && ServiceOf(adjacency[x][0]) == service && Dist(nodes[x], near) * k <= 1500)
+                        .OrderBy(x => Dist(nodes[x], near)).Cast<int?>().FirstOrDefault();
+                    if (n is int found) { targets.Add((found, d)); used.Add(found); }
                 }
+            }
+            else
+            {
+                int? node = leaderEnd is { } end ? nodeSet.Where(n => Dist(nodes[n], end) <= Math.Max(tol * 4, 2 * textH)).OrderBy(n => Dist(nodes[n], end)).Cast<int?>().FirstOrDefault() : null;
+                node ??= freeTops.Where(n => !used.Contains(n)).OrderBy(n => Dist(nodes[n], leaderEnd ?? (t.Center.X, t.Center.Y))).Cast<int?>().FirstOrDefault();
+                if (node is int one) { targets.Add((one, ParseDiameter(t.Value))); used.Add(one); }
+            }
+            if (targets.Count == 0) { view.Notes.Add($"Rótulo «{Clean(t.Value)}» sin aparato en el dibujo: no se usa."); continue; }
+            foreach (var (target, d) in targets)
+            {
+                fixtureAt[target] = (name, ParseLevel(t.Value, true), d, Clean(t.Value));
+                if (d is double dd && parent.TryGetValue(target, out int drop) && edges[drop].Run >= 0)
+                    foreach (int e in runs[edges[drop].Run].Where(e => edges[e].Diameter is null))
+                    {
+                        edges[e].Diameter = dd;
+                        edges[e].SizeSource = view.Gravity ? $"desagüe de {name}" : $"toma de {name}";
+                    }
+            }
         }
         // Un desagüe nunca va a un tubo más pequeño que su salida: su recorrido toma al menos el Ø del aparato.
         foreach (var (node, f) in fixtureAt)
@@ -657,6 +728,26 @@ public static class IsometricReader
             foreach (int n in partNodes.Where(real.ContainsKey)) real[n] += shift;
             if (p == mainPart) mainArrival = real[root];
         }
+        // ---- 5b · Con rejilla de coordenadas, cada parte en su sitio: el punto del suelo bajo su llegada (el papel menos su
+        //      cota real) da su posición en planta, sin suponer que todas están a la misma altura.
+        if (view.Grid is not null)
+        {
+            (double X, double Y) Floor(int n) => (nodes[n].X, nodes[n].Y - real[n] / k);
+            var floorMain = Floor(roots[mainPart]);
+            view.FloorOrigin = floorMain;
+            var liftedMain = Lift(floorMain.X, floorMain.Y, 0);
+            foreach (int p in Enumerable.Range(0, comps.Count).Where(p => p != mainPart))
+            {
+                var f = Floor(roots[p]);
+                var lifted = Lift(f.X, f.Y, 0);
+                double dx = origin.X + lifted.X - liftedMain.X - drawn[roots[p]].X, dy = origin.Y + lifted.Y - liftedMain.Y - drawn[roots[p]].Y;
+                if (Math.Abs(dx) * k < 1 && Math.Abs(dy) * k < 1) continue;
+                foreach (int n in components[comps[p]].Where(drawn.ContainsKey).ToList()) drawn[n] = new P3(drawn[n].X + dx, drawn[n].Y + dy, drawn[n].Z);
+            }
+            view.Assumed.RemoveAll(a => a.StartsWith("El isométrico tiene", StringComparison.Ordinal));
+            view.Notes.Add($"Situación por la {view.Grid.Describe()}: cada parte va en su sitio de la planta, con su cota real.");
+        }
+
         foreach (var (node, f) in fixtureAt)
         {
             if (f.H is double h)
@@ -674,14 +765,14 @@ public static class IsometricReader
             var stackNodes = s.Edges.SelectMany(e => new[] { edges[e].A, edges[e].B }).Where(real.ContainsKey).ToList();
             double bottom = stackNodes.Count > 0 ? stackNodes.Min(n => real[n]) : real[roots[s.Part]];
             var point = Local(drawn[s.Arrival], origin, k, bottom);
-            view.Stacks.Add(new IsoStack(s.Name, s.Part, point, s.Diameter, s.Part != mainPart, s.Height));
+            view.Stacks.Add(new IsoStack(s.Name, s.Part, point, s.Diameter, s.Part != mainPart && view.Grid is null, s.Height));
             var paperNodes = s.Edges.SelectMany(e => new[] { edges[e].A, edges[e].B }).Distinct().Select(n => nodes[n]).ToList();
             view.PaperStacks.Add((s.Name, paperNodes.Average(n => n.X), paperNodes.Min(n => n.Y), paperNodes.Max(n => n.Y)));
         }
         for (int p = 0; p < comps.Count; p++)
         {
             var anchorStack = view.Stacks.Where(s => s.Part == p).OrderBy(s => StackNumber(s.Name)).FirstOrDefault();
-            view.Parts.Add(new IsoPart(p, anchorStack?.Name ?? "salida", anchorStack?.Point ?? Local(drawn[roots[p]], origin, k, real[roots[p]]), p != mainPart));
+            view.Parts.Add(new IsoPart(p, anchorStack?.Name ?? "salida", anchorStack?.Point ?? Local(drawn[roots[p]], origin, k, real[roots[p]]), p != mainPart && view.Grid is null));
         }
         foreach (int e in edgeIds.Where(e => !edges[e].Stack))
         {
@@ -689,15 +780,110 @@ public static class IsometricReader
             var b = Local(drawn[edges[e].B], origin, k, real[edges[e].B]);
             if (a.DistanceTo(b) < 1) continue;
             double slope = edges[e].Direction == "vertical" || !view.Gravity ? 0 : edges[e].Slope ?? defaultSlope;
-            view.Pipes.Add(new IsoPipe(view.Layer, a, b, edges[e].Diameter, edges[e].SizeSource, slope, false, partOf[edges[e].A], edges[e].Height));
+            view.Pipes.Add(new IsoPipe(view.SeveralServices ? edges[e].Layer : view.Layer, a, b, edges[e].Diameter, edges[e].SizeSource, slope, false, partOf[edges[e].A], edges[e].Height));
         }
         int diagonal = edgeIds.Count(e => edges[e].Direction == "diagonal"), other = edgeIds.Count(e => edges[e].Direction == "otra");
         if (diagonal > 0) view.Notes.Add($"{diagonal} tramos dibujados en horizontal en el papel: son tubos a 45° en planta (isométrico puro). Revíselos.");
         if (other > 0) view.Notes.Add($"{other} tramos en direcciones que no son de isométrico (ni 30°, ni 150°, ni vertical): se han convertido igual, revíselos.");
         foreach (var s in view.Stacks.Where(s => s.DiameterMm is null))
             view.Assumed.Add($"{s.Name}: sin rótulo de diámetro; se usa el mayor de la red (SUPUESTO).");
+        if (view.SeveralServices) SeparateServices(view, ServiceSeparationMm);
         return view;
     }
+
+    private static readonly Regex NamedDiameter = new(@"(?<![A-Za-z])([A-Za-z]{2,5})\s*(?:Ø|∅|ø|DN)\s*(\d+(?:[.,]\d+)?)", RegexOptions.IgnoreCase);
+
+    /// <summary>«AFS Ø16 / ACS Ø20»: el diámetro de cada instalación nombrada (vacío si el texto no nombra ninguna).</summary>
+    public static List<(PipeService Service, double Mm)> DiametersByService(string text)
+    {
+        var list = new List<(PipeService, double)>();
+        foreach (Match m in NamedDiameter.Matches(text ?? ""))
+        {
+            var service = PipeNetworks.Recognize(m.Groups[1].Value);
+            if (service == PipeService.Unknown || list.Any(x => x.Item1 == service)) continue;
+            list.Add((service, double.Parse(m.Groups[2].Value.Replace(',', '.'), CultureInfo.InvariantCulture)));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Agua fría y caliente dibujadas a la misma altura (el isométrico las pone juntas): la caliente (y el retorno, otros
+    /// <paramref name="gapMm"/> más) sube <paramref name="gapMm"/> mm, salvo sus tomas, que siguen a la altura del rótulo.
+    /// Después se comprueba que ningún tubo de una instalación toca a uno de otra (eje a eje menos los radios) y se
+    /// listan los choques que queden en <see cref="IsoView.Clashes"/>.
+    /// </summary>
+    public static void SeparateServices(IsoView view, double gapMm)
+    {
+        var outlets = view.Fixtures.Select(f => f.Point).ToList();
+        bool IsOutlet(P3 p) => outlets.Any(o => o.DistanceTo(p) < 1);
+        double Lift(string layer) => ServiceGroup(layer) switch { 2 => gapMm, 3 => 2 * gapMm, _ => 0 };
+        bool sameHeight = view.Pipes.Where(p => ServiceGroup(p.Layer) == 1 && !p.IsVertical).Select(p => Math.Round(p.Start.Z / 10))
+            .Intersect(view.Pipes.Where(p => ServiceGroup(p.Layer) >= 2 && !p.IsVertical).Select(p => Math.Round(p.Start.Z / 10))).Any();
+        int moved = 0;
+        if (sameHeight)
+            for (int i = 0; i < view.Pipes.Count; i++)
+            {
+                var p = view.Pipes[i];
+                double up = Lift(p.Layer);
+                if (up == 0) continue;
+                var a = IsOutlet(p.Start) ? p.Start : new P3(p.Start.X, p.Start.Y, p.Start.Z + up);
+                var b = IsOutlet(p.End) ? p.End : new P3(p.End.X, p.End.Y, p.End.Z + up);
+                view.Pipes[i] = p with { Start = a, End = b };
+                moved++;
+            }
+        if (moved > 0)
+            view.Notes.Add($"Agua fría y caliente dibujadas a la misma altura: la caliente va {gapMm:0} mm por encima de la fría" +
+                           (view.Pipes.Any(p => ServiceGroup(p.Layer) == 3) ? $" y el retorno {2 * gapMm:0} mm" : "") +
+                           " (eje a eje), para que no se toquen; las tomas siguen a la altura del rótulo.");
+        // Comprobación de choques entre instalaciones distintas.
+        view.Clashes.Clear();
+        for (int i = 0; i < view.Pipes.Count; i++)
+            for (int j = i + 1; j < view.Pipes.Count; j++)
+            {
+                var a = view.Pipes[i]; var b = view.Pipes[j];
+                if (ServiceGroup(a.Layer) == ServiceGroup(b.Layer)) continue;
+                double clearance = SegmentDistance3(a.Start, a.End, b.Start, b.End) - ((a.DiameterMm ?? 0) + (b.DiameterMm ?? 0)) / 2;
+                if (clearance < 0) view.Clashes.Add((Mid3(a.Start, a.End, b.Start, b.End), clearance, a.Layer, b.Layer));
+            }
+        view.Notes.Add(view.Clashes.Count == 0
+            ? "Comprobado: ningún tubo de agua fría toca uno de caliente o retorno."
+            : $"{view.Clashes.Count} choques entre agua fría y caliente que no se han podido separar: se listan en el informe para resolverlos a mano.");
+    }
+
+    private static P3 Mid3(P3 a, P3 b, P3 c, P3 d) => new((a.X + b.X + c.X + d.X) / 4, (a.Y + b.Y + c.Y + d.Y) / 4, (a.Z + b.Z + c.Z + d.Z) / 4);
+
+    /// <summary>Distancia mínima entre dos segmentos 3D.</summary>
+    public static double SegmentDistance3(P3 p1, P3 q1, P3 p2, P3 q2)
+    {
+        var d1 = q1 - p1; var d2 = q2 - p2; var r = p1 - p2;
+        double a = d1.Dot(d1), e = d2.Dot(d2), f = d2.Dot(r);
+        double s, t;
+        if (a < 1e-9 && e < 1e-9) return p1.DistanceTo(p2);
+        if (a < 1e-9) { s = 0; t = Math.Clamp(f / e, 0, 1); }
+        else
+        {
+            double c = d1.Dot(r);
+            if (e < 1e-9) { t = 0; s = Math.Clamp(-c / a, 0, 1); }
+            else
+            {
+                double b = d1.Dot(d2), den = a * e - b * b;
+                s = den > 1e-9 ? Math.Clamp((b * f - c * e) / den, 0, 1) : 0;
+                t = (b * s + f) / e;
+                if (t < 0) { t = 0; s = Math.Clamp(-c / a, 0, 1); }
+                else if (t > 1) { t = 1; s = Math.Clamp((b - c) / a, 0, 1); }
+            }
+        }
+        return (p1 + d1 * s).DistanceTo(p2 + d2 * t);
+    }
+
+    /// <summary>Instalación de agua de una capa (1 fría, 2 caliente, 3 retorno; 0 cualquier otra): no se unen entre sí.</summary>
+    private static int ServiceGroup(string layer) => PipeNetworks.Recognize(layer) switch
+    {
+        PipeService.Cold => 1,
+        PipeService.Hot => 2,
+        PipeService.Recirculation => 3,
+        _ => 0
+    };
 
     /// <summary>Punto del isométrico en el sistema local: XY respecto a la bajante (mm) y la cota real.</summary>
     private static P3 Local(P3 drawn, P3 origin, double k, double zMm) => new((drawn.X - origin.X) * k, (drawn.Y - origin.Y) * k, zMm);
@@ -754,7 +940,7 @@ public static class IsometricReader
                 // profundidad que el papel pone uno encima del otro) no parte la otra.
                 // Y solo los extremos libres: el vértice intermedio de una polilínea que cae sobre otra línea es un cruce
                 // en el papel (una pasa por delante de la otra), no una unión.
-                var cuts = result.Where(o => !Parallel(o, l)).SelectMany(o => new[] { (O: o, P: o.A), (O: o, P: o.B) }).Where(x => IsFreeEnd(x.O, x.P)).Select(x => x.P)
+                var cuts = result.Where(o => !Parallel(o, l) && ServiceGroup(o.Layer) == ServiceGroup(l.Layer)).SelectMany(o => new[] { (O: o, P: o.A), (O: o, P: o.B) }).Where(x => IsFreeEnd(x.O, x.P)).Select(x => x.P)
                     .Where(p => Dist(p, l.A) > tol && Dist(p, l.B) > tol &&
                                 (SegmentDistance(p, l.A, l.B) <= exact || SegmentDistance(p, l.A, l.B) <= tol && Dangling(p)))
                     .Select(p => (T: Param(p, l.A, l.B), P: p)).Where(c => c.T > 0 && c.T < 1).OrderBy(c => c.T).ToList();

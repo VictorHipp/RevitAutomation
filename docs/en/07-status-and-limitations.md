@@ -9,7 +9,8 @@ Status as of **25-11-2026** (version 1.0.0).
 | Check | Result | Where |
 |---|---|---|
 | Build of RevitAutomation + CAD-REV for Revit 2023, 2024, 2025, 2026 and 2027 against each version's API | 0 errors, 0 warnings | Outside Revit |
-| Engine tests (`CadMepRevit.Tests`) | 619 passed, 0 failed (2026-12-02) | Outside Revit |
+| Engine tests (`CadMepRevit.Tests`) | 641 passed, 0 failed (2026-12-03) | Outside Revit |
+| ISO-REV with a coordinate grid: real drainage, water-supply and electrical isometrics of 3 typical dwellings, compared with their plan drawings | All 9 grids read (±0.5 mm). Drainage: stacks and fixtures 0–4 cm from those in the plan drawing. Water supply: cold and hot water separated (100 mm), outlets of both, 1 clash listed. Electrical: 48–54 points per dwelling with circuit and height; fitted by points onto the electrical plan (58–90° rotations, 25–32 devices within 10 cm). Inside Revit, pending | Outside Revit (2026-12-03) |
 | ISO-REV › Tuberías with a real drainage isometric of 3 typical dwellings | All 3 dwellings read in 3D: 21–23 runs, 6 fixtures at their «h=» height, arrival at the stack at −0.45, 2 % slopes, Ø40–Ø110, two stacks in one of them; 10–13 elbows and 3–5 tees per dwelling. Inside Revit, pending | Outside Revit (2026-12-02) |
 | Real refrigerant-pipe drawing pasted as a block (roof with 16 outdoor units) with the Tuberías button | Before «no hay nada que modele»; now 55 runs and 39 elbows sized from their «3/8:5/8» labels, plus the 16 outdoor units. Inside Revit, pending | Outside Revit (2026-11-30) |
 | Drawing pasted as a block («A$C…», what AutoCAD's «Paste as Block» creates): 7 test drawings put whole inside a block, as is and moved | Read and planned the same as the loose drawing; in the plan comparison only the pasted ones change. Inside Revit, pending | Outside Revit (2026-11-30) |
@@ -26,6 +27,7 @@ Status as of **25-11-2026** (version 1.0.0).
 
 The 19-11-2026, 25-11-2026 and 27-11-2026 updates still need to be checked inside Revit 2023–2027:
 
+- 2026-12-03: **ISO-REV with coordinates and Electricidad**: «X=/Y=» grid read and automatic placement (on top of the linked plan drawing or at project coordinates); water supply with cold and hot water separated and a clash check; new **Electricidad** button (sockets, switches and wall lights on the face of the nearest wall, lights at their height, circuit in Comments). Builds for 2023–2027, 641 tests and an unchanged plan comparison; **not yet tested inside Revit**. Details in `codigo/docs/ESPEC_ISOREV_COORDENADAS_ELECTRICIDAD_2026-12-03.md`.
 - 2026-12-02: new **ISO-REV** panel (Tuberías and Conductos; ducts tested only with a synthetic isometric): preview and rotation, clicks on the stacks, fittings, slopes, drops to the fixtures, repetition on several levels and a continuous stack between floors. Builds for 2023–2027 and passes the tests (609) and the plan comparison; **not yet tested inside Revit**. Details in `codigo/docs/ESPEC_DESDE_ISOMETRICO_2026-12-02.md`.
 
 - The tab, pulldowns and copied tools appear and work in every version.
@@ -64,7 +66,7 @@ Check `Posición`, `UNIONES`, «Pendiente antes y después», «Huecos cerrados�
 - Heights not shown in plan are `SUPUESTO` and must be reviewed.
 - Only model-space DWF 6 is supported (not DWFx).
 - Very dense areas (bathrooms, next to fixtures) can leave some 5- or 6-pipe junctions unjoined; the report lists them.
-- ISO-REV: only 30°, single-line isometrics (double-line ducts not yet) (not oblique/cavalier); fixtures and the floor trap are not placed; points where 3 or more pipes meet (floor trap, two collectors at the same point of the stack) are left unjoined; two stacks not joined to each other need a click on each for their exact position.
+- ISO-REV: only 30°, single-line isometrics (double-line ducts not yet) (not oblique/cavalier); fixtures and the floor trap are not placed; points where 3 or more pipes meet (floor trap, two collectors at the same point of the stack) are left unjoined; without a coordinate grid, a stack not joined to the main one stays where the drawing estimates it. Electrical: no conduits or trunking are modelled (they are not in the isometric); the wall face is searched within 700 mm.
 
 ## 7.4 Possible next steps
 

@@ -37,15 +37,17 @@ internal sealed class IsometricForm : WF.Form
             Dock = WF.DockStyle.Top,
             Height = 92,
             Padding = new WF.Padding(10),
-            Text = $"El plano tiene {views.Count} isométrico(s) de esta instalación. Elija cuál modelar y en qué niveles. Después haga clic en su bajante o montante " +
-                   "sobre el isométrico del CAD (en cualquier punto de ella) o donde vaya en la planta. La red se modela ahí y queda seleccionada " +
-                   "para moverla (DE) y girarla (GI) con el ratón hasta que encaje.\n" +
+            Text = $"El plano tiene {views.Count} isométrico(s) de esta instalación. Elija cuál modelar y en qué niveles. Si el isométrico tiene rejilla de " +
+                   "coordenadas («X=…», «Y=…»), se coloca solo en su sitio de la planta (sobre el plano de planta vinculado, si está). Si no, " +
+                   "haga clic en su bajante o montante sobre el isométrico del CAD (en cualquier punto de ella) o donde vaya en la planta. La red queda " +
+                   "seleccionada para moverla (DE) y girarla (Ctrl + rueda) con el ratón si hace falta.\n" +
                    "Las cotas salen de los textos del isométrico («z=», «h=», «2 %», «Ø»): las alturas son respecto al suelo de cada nivel."
         };
 
         foreach (var v in views)
             _views.Items.Add($"{v.Title}  ·  {v.Pipes.Count} tramos, {v.TotalLengthMm / 1000:0.0} m, " +
-                             $"{(v.HasStack ? string.Join("/", v.Stacks.Select(s => s.Name)) : "sin bajante")}, {v.Fixtures.Count} aparatos");
+                             $"{(v.HasStack ? string.Join("/", v.Stacks.Select(s => s.Name)) : "sin bajante")}, {v.Fixtures.Count} aparatos" +
+                             (v.Grid is not null ? ", con coordenadas" : ""));
         _views.SelectedIndexChanged += (_, _) => ShowDetails();
 
         for (int i = 0; i < levels.Count; i++)
@@ -99,6 +101,7 @@ internal sealed class IsometricForm : WF.Form
         {
             $"Capa: {v.Layer} ({MepKinds.Label(v.Kind)}{(v.Gravity ? ", por gravedad: pendiente hacia la bajante" : "")})" + (v.Material.Length > 0 ? $"; material {v.Material}" : ""),
             $"Tramos: {v.Pipes.Count} ({v.TotalLengthMm / 1000:0.00} m); medidas: {string.Join(", ", v.Pipes.Where(p => p.DiameterMm is not null).Select(p => p.HeightMm is double h ? $"{p.DiameterMm:0}x{h:0}" : $"Ø{p.DiameterMm:0}").Distinct().OrderBy(s => s))}",
+            v.Grid is not null ? $"Colocación: sola, por la {v.Grid.Describe()} (el giro inicial no se usa)." : "Colocación: con un clic en la bajante (sin rejilla de coordenadas).",
             "Bajantes: " + (v.HasStack ? string.Join(", ", v.Stacks.Select(s => $"{s.Name} Ø{s.DiameterMm?.ToString("0") ?? "?"} (llegada a {s.Point.Z:0} mm){(s.PositionEstimated ? ", posición a fijar con un clic" : "")}")) : "ninguna (se coloca por la salida)"),
         };
         lines.AddRange(v.Fixtures.Select(f => $"Aparato {f.Name}: Ø{f.DiameterMm?.ToString("0") ?? "?"}, desagüe a {f.Point.Z:0} mm"));

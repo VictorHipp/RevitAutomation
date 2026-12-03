@@ -44,6 +44,11 @@ public sealed class IsoRevPipesCommand : IsometricCommand { protected override M
 [Regeneration(RegenerationOption.Manual)]
 public sealed class IsoRevDuctsCommand : IsometricCommand { protected override MepKind Kind => MepKind.Conducto; }
 
+/// <summary>ISO-REV · Electricidad: tomas, mecanismos, luminarias y cuadro de un isométrico de electricidad.</summary>
+[Transaction(TransactionMode.Manual)]
+[Regeneration(RegenerationOption.Manual)]
+public sealed class IsoRevElectricCommand : IsoElectricCommand { }
+
 /// <summary>Los botones de CAD-REV solo se activan con un proyecto abierto (no en el editor de familias).</summary>
 public sealed class CadRevAvailability : IExternalCommandAvailability
 {

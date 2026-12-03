@@ -33,16 +33,17 @@ Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qu
 
 ### ISO-REV: del isométrico a Revit
 
-**RevitAutomation › ISO-REV › Tuberías** o **Conductos** modela la red dibujada en un **isométrico** CAD, sin necesidad de un plano de la red en planta. Cada botón lee solo las capas de su instalación: Tuberías (saneamiento, fontanería…) y Conductos (clima, ventilación…).
+**RevitAutomation › ISO-REV › Tuberías**, **Conductos** o **Electricidad** modela lo dibujado en un **isométrico** CAD, sin necesidad de un plano de la red en planta. Cada botón lee solo lo de su instalación: Tuberías (saneamiento; fontanería con agua fría y caliente), Conductos (clima, ventilación…) y Electricidad (tomas, mecanismos, luminarias y cuadro; ver más abajo).
 
 1. Abra la **planta** del nivel donde va la red y pulse el botón. Elija el DWG o DXF.
 2. Elija el isométrico de la lista (se nombran por su título, por ejemplo «Vivienda tipo 1A»). Debajo se ve lo leído: tramos, diámetros, bajantes, aparatos con su altura y lo **SUPUESTO**. Marque los **niveles** donde se repite (por defecto, el de la vista).
-3. **Haga clic en la bajante** sobre el isométrico dibujado en el CAD vinculado, **en cualquier punto de ella**: la red se coloca en la llegada de la bajante tal como está dibujada. También puede hacer clic donde vaya la bajante en la planta (fuera del isométrico se usa el clic tal cual).
-4. La red se modela ahí, en los niveles marcados, y **queda seleccionada**. Encájela con el ratón sin deseleccionarla:
+3. **Si el isométrico tiene rejilla de coordenadas** (líneas rotuladas «X=-25», «Y=40»… en el suelo del dibujo), **se coloca solo**: cada punto va a sus coordenadas de la planta, girado según el lado desde el que esté dibujado el isométrico. Las coordenadas son las de donde está el CAD 2D: si el plano de planta de la instalación está vinculado (o importado) en su sitio, la red cae encima de él; si se vinculó en otra posición, se lleva encima de él con su desplazamiento. Si no hay ningún CAD con el que comprobarlo, las coordenadas se toman como las del proyecto (origen interno de Revit). No hay que hacer clic. Las bajantes sueltas (por ejemplo una BF-2 sin unir a la principal) también van a su sitio.
+   **Sin rejilla**, **haga clic en la bajante** sobre el isométrico dibujado en el CAD vinculado, **en cualquier punto de ella**: la red se coloca en la llegada de la bajante tal como está dibujada. También puede hacer clic donde vaya la bajante en la planta (fuera del isométrico se usa el clic tal cual).
+4. La red se modela, en los niveles marcados, y **queda seleccionada**. Si hace falta, encájela con el ratón sin deseleccionarla:
    - **Desplazar** (`DE`, o `MV` en inglés): clic en un punto de la red (la bajante) y clic donde va.
    - **Girar**: **Ctrl + rueda del ratón**, 1° por muesca (**Ctrl + Mayús + rueda**: 15°), alrededor de la bajante, a cualquier ángulo (el isométrico está dibujado a mano y casi nunca encaja con giros exactos de 90°). Funciona mientras la red siga seleccionada; al deseleccionarla, la rueda vuelve a hacer zoom. Cada giro se deshace con Ctrl+Z. También sirve **Girar** (`GI`, o `RO`) de Revit.
 
-   Las cotas, las pendientes y los diámetros no cambian al moverla o girarla. Si el isométrico tiene otra bajante sin unir a la principal (por ejemplo BF-2), queda donde la estima el dibujo: selecciónela y muévala a su sitio. Para otra vivienda igual, cópiela (`CO`) o pulse otra vez el botón. Un **Ctrl+Z** deshace el modelado entero.
+   Las cotas, las pendientes y los diámetros no cambian al moverla o girarla. Sin rejilla, si el isométrico tiene otra bajante sin unir a la principal (por ejemplo BF-2), queda donde la estima el dibujo: selecciónela y muévala a su sitio. Para otra vivienda igual, cópiela (`CO`) o pulse otra vez el botón. Un **Ctrl+Z** deshace el modelado entero.
 
 Si al proyecto le faltan tipos de tubería o conducto con sus uniones (codos, tes, transiciones), antes de colocar se ofrece **Preparar proyecto**, como en CAD-REV: sin eso no se crea ninguna unión.
 
@@ -51,11 +52,28 @@ Cómo se lee el isométrico:
 - Líneas a 30° y 150° del papel = los dos ejes horizontales; a 90° = verticales; una horizontal del papel = un tubo a 45° en planta. Las longitudes son las del dibujo (escala real).
 - **Los textos mandan**: `z=-0,45` fija la cota del punto rotulado (junto a la bajante, la de la llegada); `h=0,45 m` la altura del desagüe de cada aparato (con su nombre encima y una directriz a su bajada); `2 %` la pendiente; `Ø110` el diámetro; `PVC` el tipo de tubería si hay uno con ese nombre. En saneamiento las pendientes suben desde la bajante hacia los aparatos.
 - La **bajante** se reconoce por su capa (VERTICAL, BAJANTE, MONTANTE…) o por su rótulo («BF-1 Ø110»). Se modela solo el trozo de la planta: desde 300 mm bajo la llegada más baja y con la altura hasta el nivel de encima, así que al repetir en todas las plantas queda continua.
+- **Rejilla de coordenadas**: rótulos «X=…» e «Y=…» junto al extremo de cada línea (o tras una marca corta en su prolongación), en cualquier capa; sus líneas nunca se toman por tubos. La rejilla está en el suelo de la planta: con la cota real de cada punto se sabe dónde cae en planta. El informe dice la rejilla leída y sobre qué CAD se ha colocado.
+- **Fontanería con agua fría y caliente** (capas con AF/AFS y ACS, o FRÍA y CALIENTE): son dos redes que no se unen entre sí aunque se toquen en el papel, cada una con su sistema. Un rótulo «AFS Ø16 / ACS Ø16 h=0,55 m» da la toma de cada una al pie de su bajada (la de su capa más cercana a la directriz) con su diámetro. Si están dibujadas a la misma altura, la caliente sube **100 mm** sobre la fría (el retorno, 200 mm), salvo las tomas, que siguen a la altura del rótulo; después se comprueba que ningún tubo de una toca uno de la otra, y los choques que queden se listan en el informe con sus coordenadas. Las válvulas y la bomba de calor no se colocan (solo la tubería).
 - **Conductos**: medida «400x300» (ancho x alto) o «Ø250» (redondo), cada uno con el tipo de conducto de su forma; sin pendiente; «h=» da la altura de rejillas y difusores; los montantes se reconocen por su capa o por su rótulo («M-1 600x400», «MONTANTE…»).
 - No se colocan aparatos, rejillas ni el bote sifónico (solo las tuberías y conductos). Si varios tubos llegan al mismo punto (bote sifónico, dos colectores en el mismo punto de la bajante), se modelan sin unir y el informe lo dice.
 - Si el lector no puede abrir el DWG, guárdelo como DXF en AutoCAD y elija el DXF.
 
 Informe en `%LOCALAPPDATA%\CadMepRevit\ultimo_informe_isometrico.txt`.
+
+#### ISO-REV › Electricidad
+
+Coloca los puntos de un **isométrico de electricidad**: cada toma, mecanismo o luminaria está dibujada como una **vertical desde el suelo** hasta su altura, con un rótulo junto a su extremo de arriba, por ejemplo **«TC SALÓN · C2 · h 0,30»** (qué es y dónde, circuito, altura en m). No hace falta que sean bloques ni que estén en una capa concreta.
+
+1. Abra la **planta** del nivel de la vivienda, pulse el botón y elija el DWG o DXF; si tiene varios isométricos, elija cuál.
+2. Con rejilla de coordenadas, cada punto va a sus coordenadas: encima del plano de planta de electricidad vinculado si coincide con él (y si sus coordenadas están giradas o desplazadas respecto al plano, a cualquier ángulo, se encaja por los mecanismos sobre sus bloques y el informe da el giro y el error para que lo compruebe) o, si no, en las coordenadas del proyecto. Sin rejilla, haga clic donde va el cuadro y el resto se coloca respecto a él.
+3. Qué se coloca y cómo:
+   - **TC** (toma), **I / IC / IX** (interruptor, conmutador, cruce), **AP** (aplique), los **aparatos** con nombre (horno, placa, lavadora, campana, termo…) y el **cuadro**: en la **cara del muro más cercano** (también de la arquitectura vinculada) a la altura del rótulo, mirando hacia la estancia. Si no hay muro a menos de 700 mm, queda suelto a su altura y el informe lo marca SUPUESTO.
+   - **PL** (punto de luz) y **DL** (downlight): a la **altura del rótulo** (no se busca el techo).
+   - **Familia**: la cargada en el proyecto cuyo nombre encaja con el rótulo («toma», «conmutador», «horno», «downlight»…); si no hay, la de la biblioteca de familias o la genérica de Revit de su clase; un aparato sin familia propia usa una toma (marcada genérica en el informe).
+   - El **circuito y el rótulo** van en **Comentarios**, y el circuito también en el parámetro «Circuito» de la familia si lo tiene.
+4. Todo queda seleccionado: Desplazar (`DE`) y Ctrl + rueda si hiciera falta. Un Ctrl+Z lo deshace.
+
+El isométrico no dibuja tubos ni canalizaciones: solo se colocan los puntos (los tubos dibujados en el plano de planta, con **CAD-REV › Bandejas**). Informe en `%LOCALAPPDATA%\CadMepRevit\ultimo_informe_isometrico_electricidad.txt`: cada punto con su familia, cómo se colocó y sus coordenadas, y los no colocados con el motivo.
 
 ## 3.3 Alturas
 

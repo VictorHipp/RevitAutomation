@@ -61,17 +61,18 @@ public static class CadRevRibbon
     public const string IsoRevName = "ISO-REV";
 
     /// <summary>
-    /// Botones de ISO-REV (del isométrico CAD a Revit): Tuberías y Conductos. Cada uno lee del isométrico solo las capas de
-    /// su instalación y coloca la red con un clic en su bajante o montante. <paramref name="commands"/>: tuberías y conductos.
+    /// Botones de ISO-REV (del isométrico CAD a Revit): Tuberías, Conductos y Electricidad. Cada uno lee del isométrico solo
+    /// lo de su instalación. Con rejilla de coordenadas se coloca solo; si no, con un clic.
+    /// <paramref name="commands"/>: tuberías, conductos y electricidad.
     /// </summary>
     public static IReadOnlyList<PushButtonData> IsoRevButtons(string assemblyPath, IReadOnlyList<Type> commands, string availabilityClass)
     {
-        if (commands.Count != 2) throw new ArgumentException("Hacen falta los dos comandos de ISO-REV.", nameof(commands));
+        if (commands.Count != 3) throw new ArgumentException("Hacen falta los tres comandos de ISO-REV.", nameof(commands));
         const string steps = "1) Abra la planta del nivel. 2) Elija el DWG/DXF y el isométrico (p. ej. «Vivienda tipo 1A») y los niveles. " +
-                             "3) Haga clic donde va su bajante o montante: verá la red en planta y podrá girarla 90°. 4) Haga clic en los de las demás " +
-                             "viviendas o zonas iguales; Esc termina. Los textos mandan: «z=» fija la cota, «h=» la altura de cada aparato o terminal, " +
-                             "«2 %» la pendiente y «Ø» o «ancho x alto» la medida. Informe en %LOCALAPPDATA%\\CadMepRevit\\ultimo_informe_isometrico.txt. " +
-                             "Ctrl+Z lo deshace todo.";
+                             "3) Si el isométrico tiene rejilla de coordenadas («X=…», «Y=…»), se coloca solo en su sitio (encima del plano de planta " +
+                             "vinculado, si está); si no, haga clic en su bajante, montante o cuadro. Lo creado queda seleccionado: Desplazar (DE) y " +
+                             "Ctrl + rueda para girarlo si hace falta. Los textos mandan: «z=» la cota, «h=» la altura, «2 %» la pendiente, «Ø» o " +
+                             "«ancho x alto» la medida, «C2» el circuito. Informe en %LOCALAPPDATA%\\CadMepRevit. Ctrl+Z lo deshace todo.";
         PushButtonData Button(string id, string text, Type command, string icon, Color color, string tip) =>
             new(id, text, assemblyPath, command.FullName)
             {
@@ -84,11 +85,14 @@ public static class CadRevRibbon
         return new[]
         {
             Button("IsoRev_ModelPipes", "Tuberías", commands[0], "TUB", Color.FromRgb(0x0E, 0x8A, 0x6B),
-                "Modela en 3D las tuberías dibujadas en un isométrico (saneamiento, fontanería…): tramos, bajadas a los aparatos y bajante, " +
-                "con diámetros, pendientes y alturas de los textos del isométrico."),
+                "Modela en 3D las tuberías dibujadas en un isométrico (saneamiento; fontanería con agua fría y caliente separadas): tramos, " +
+                "bajadas a los aparatos y bajante, con diámetros, pendientes y alturas de los textos del isométrico."),
             Button("IsoRev_ModelDucts", "Conductos", commands[1], "CON", Color.FromRgb(0x0E, 0x6E, 0x8A),
                 "Modela en 3D los conductos dibujados en un isométrico: tramos, bajadas a rejillas y difusores y montantes, " +
                 "con su medida («400x300» o «Ø250») y sus cotas de los textos del isométrico."),
+            Button("IsoRev_Electric", "Electricidad", commands[2], "ELE", Color.FromRgb(0xC2, 0x8A, 0x0E),
+                "Coloca las tomas, mecanismos, luminarias y el cuadro de un isométrico de electricidad, cada uno a su altura «h» y en la " +
+                "cara del muro más cercano (los de techo, a su altura), con su circuito «C1…» en Comentarios."),
         };
     }
 

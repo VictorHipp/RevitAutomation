@@ -157,6 +157,7 @@ public static class IsometricTests
         RunDucts(check, folder);
         RunPaperAnchor(check, va);
         RunDiameterChange(check);
+        IsoCoordinatesTests.Run(check, folder);
     }
 
     /// <summary>

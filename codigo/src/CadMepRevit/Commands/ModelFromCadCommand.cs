@@ -755,9 +755,14 @@ public class ModelFromCadCommand : IExternalCommand
         int index = 0;
         // Cada tramo lleva su Ø del isométrico: así dos tramos en línea con distinto Ø no se funden en uno (perdiendo la
         // reducción y quedándose con un solo diámetro) y su nudo se clasifica como transición.
+        // Varias instalaciones (agua fría y caliente): cada tramo en su capa, que da su sistema; no se unen entre sí.
         foreach (var p in pipes)
-            drawing.Segments.Add(new CadSegment { Layer = view.Layer, Start = p.Start, End = p.End, Source = "ISOMETRICO", EntityIndex = index++, WidthMm = p.DiameterMm });
-        drawing.AllLayers.Add(view.Layer);
+        {
+            string layer = view.SeveralServices ? p.Layer : view.Layer;
+            drawing.Segments.Add(new CadSegment { Layer = layer, Start = p.Start, End = p.End, Source = "ISOMETRICO", EntityIndex = index++, WidthMm = p.DiameterMm });
+            if (!drawing.AllLayers.Contains(layer)) drawing.AllLayers.Add(layer);
+        }
+        if (!drawing.AllLayers.Contains(view.Layer)) drawing.AllLayers.Add(view.Layer);
 
         var runner = new ScopedRun(scope);
         var catalog = RevitCatalog.Load(doc);

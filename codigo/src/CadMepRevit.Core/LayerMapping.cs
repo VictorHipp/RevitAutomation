@@ -52,6 +52,10 @@ public static class MepKinds
         // Anotaciones: nunca son elementos MEP aunque el nombre lleve "GAS", "AF"…
         if (Has("TEXT", "COTA", "ROTUL", "CAJETIN", "CAJETÍN", "SIMBOLOG", "LEYENDA", "ANOTA", "EJES", "REJILLA CAZ", "BASE ARQ", "MAA", "EQUIPOS"))
             return MepKind.NoImportar;
+        // Rejillas de coordenadas («FONT_ISO_COORDENADAS», cuadrícula) y dibujos de referencia (contorno de la vivienda,
+        // verticales de situación de los aparatos): sitúan la red, no son tramos aunque lleven «SAN», «FONT», «ELEC»…
+        if (Has("COORDEN", "CUADRICUL", "REFERENCIA") || Word("GRID"))
+            return MepKind.NoImportar;
         // Capas de los planos exportados de Revit (norma AIA): rótulos y directrices (-IDEN), anotaciones (-ANNO, -NOTE),
         // cotas (-DIMS), símbolos (-SYMB), equipos y difusores dibujados como líneas (M-EQPM, M-HVAC-CDFF…), que
         // llegan también como bloques. No son tramos.
