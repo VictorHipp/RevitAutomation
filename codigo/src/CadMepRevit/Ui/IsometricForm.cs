@@ -6,7 +6,7 @@ namespace CadMepRevit.Ui;
 
 /// <summary>
 /// ISO-REV: qué isométrico del plano se modela (con lo que se ha leído de él), en qué niveles se repite y con
-/// qué giro empieza la vista previa.
+/// qué giro se modela (después se gira libremente con Girar de Revit).
 /// </summary>
 internal sealed class IsometricForm : WF.Form
 {
@@ -37,8 +37,9 @@ internal sealed class IsometricForm : WF.Form
             Dock = WF.DockStyle.Top,
             Height = 92,
             Padding = new WF.Padding(10),
-            Text = $"El plano tiene {views.Count} isométrico(s) de esta instalación. Elija cuál modelar y en qué niveles. Después haga clic en la planta donde va su " +
-                   "bajante o montante (verá una vista previa con «Girar 90°») y, si quiere, en los de las demás viviendas o zonas iguales; Esc termina.\n" +
+            Text = $"El plano tiene {views.Count} isométrico(s) de esta instalación. Elija cuál modelar y en qué niveles. Después haga clic en su bajante o montante " +
+                   "sobre el isométrico del CAD (en cualquier punto de ella) o donde vaya en la planta. La red se modela ahí y queda seleccionada " +
+                   "para moverla (DE) y girarla (GI) con el ratón hasta que encaje.\n" +
                    "Las cotas salen de los textos del isométrico («z=», «h=», «2 %», «Ø»): las alturas son respecto al suelo de cada nivel."
         };
 

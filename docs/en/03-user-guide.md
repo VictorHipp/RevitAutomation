@@ -37,9 +37,12 @@ If the drawing has layers or blocks the add-in does not recognise, a «¿Qué es
 
 1. Open the **plan view** of the level where the network goes and click the button. Choose the DWG or DXF.
 2. Choose the isometric from the list (named after its title, e.g. «Vivienda tipo 1A»). Below it you see what was read: runs, diameters, stacks, fixtures with their height and what is **SUPUESTO** (assumed). Tick the **levels** where it is repeated (by default, the view's level).
-3. **Automatic placement**: if the same drawing contains the **dwelling plan** with its fixtures (e.g. exported from Revit), the add-in fits the isometric onto it by its fixtures (WC, basin, shower or bath, sink…; if the plan names the type, «TIPO 1A», it only looks in that dwelling) and asks whether to place it there: no clicks, on top of the linked DWG and in every identical dwelling found. It shows the mean deviation left (the isometric is hand-drawn). If it does not fit, or you prefer to choose, use the click:
-   **Click where that dwelling's stack goes.** You see the network in plan with temporary lines: **Colocar aquí** (place here), **Girar 90°** (rotate until it fits the dwelling) or **Elegir otro punto** (pick another point). If the isometric has another stack not joined to the main one (e.g. BF-2), click on it too (Esc leaves it where the drawing estimates it).
-4. Click the stack of the next identical dwelling, and so on. **Esc** finishes. A single **Ctrl+Z** undoes everything.
+3. **Click the stack** on the isometric drawn in the linked CAD, **anywhere along it**: the network is placed at the point where it reaches the stack, as drawn. You can also click where the stack goes in the plan (outside the isometric the click is used as it is).
+4. The network is modelled there, on the ticked levels, and **stays selected**. Fit it with the mouse without deselecting it:
+   - **Move** (`MV`; `DE` in Spanish Revit): click a point of the network (the stack) and click where it goes.
+   - **Rotate**: **Ctrl + mouse wheel**, 1° per notch (**Ctrl + Shift + wheel**: 15°), around the stack, to any angle (the isometric is hand-drawn and almost never fits exact 90° rotations). It works while the network stays selected; once deselected, the wheel zooms again. Each rotation is undone with Ctrl+Z. Revit's **Rotate** (`RO`; `GI` in Spanish Revit) also works.
+
+   Elevations, slopes and diameters do not change when you move or rotate it. If the isometric has another stack not joined to the main one (e.g. BF-2), it stays where the drawing estimates it: select it and move it into place. For another identical dwelling, copy it (`CO`) or click the button again. One **Ctrl+Z** undoes the whole modelling.
 
 If the project lacks pipe or duct types with their fittings (elbows, tees, transitions), **Preparar proyecto** is offered before placing, as in CAD-REV: without it no fitting is created.
 

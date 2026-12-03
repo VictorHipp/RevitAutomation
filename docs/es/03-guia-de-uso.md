@@ -37,9 +37,12 @@ Si el plano tiene capas o bloques que el programa no reconoce, la ventana «¿Qu
 
 1. Abra la **planta** del nivel donde va la red y pulse el botón. Elija el DWG o DXF.
 2. Elija el isométrico de la lista (se nombran por su título, por ejemplo «Vivienda tipo 1A»). Debajo se ve lo leído: tramos, diámetros, bajantes, aparatos con su altura y lo **SUPUESTO**. Marque los **niveles** donde se repite (por defecto, el de la vista).
-3. **Colocación automática**: si el mismo plano trae la **planta de la vivienda** con sus aparatos (por ejemplo, exportada de Revit), el programa encaja el isométrico sobre ella por sus aparatos (inodoro, lavabo, ducha o bañera, fregadero…; si la planta dice el tipo, «TIPO 1A», solo busca en esa vivienda) y pregunta si colocarlo ahí: sin clics, encima del DWG vinculado y en todas las viviendas iguales que encuentre. Indica el desvío medio que queda (el isométrico está dibujado a mano). Si no encaja, o si prefiere elegir, siga con el clic:
-   **Haga clic donde va la bajante** de esa vivienda. Verá la red en planta con líneas provisionales: **Colocar aquí**, **Girar 90°** (hasta que encaje con la vivienda) o **Elegir otro punto**. Si el isométrico tiene otra bajante sin unir a la principal (por ejemplo BF-2), haga clic también en ella (Esc la deja donde la estima el dibujo).
-4. Haga clic en la bajante de la siguiente vivienda igual, y así con todas. **Esc** termina. Un solo **Ctrl+Z** lo deshace todo.
+3. **Haga clic en la bajante** sobre el isométrico dibujado en el CAD vinculado, **en cualquier punto de ella**: la red se coloca en la llegada de la bajante tal como está dibujada. También puede hacer clic donde vaya la bajante en la planta (fuera del isométrico se usa el clic tal cual).
+4. La red se modela ahí, en los niveles marcados, y **queda seleccionada**. Encájela con el ratón sin deseleccionarla:
+   - **Desplazar** (`DE`, o `MV` en inglés): clic en un punto de la red (la bajante) y clic donde va.
+   - **Girar**: **Ctrl + rueda del ratón**, 1° por muesca (**Ctrl + Mayús + rueda**: 15°), alrededor de la bajante, a cualquier ángulo (el isométrico está dibujado a mano y casi nunca encaja con giros exactos de 90°). Funciona mientras la red siga seleccionada; al deseleccionarla, la rueda vuelve a hacer zoom. Cada giro se deshace con Ctrl+Z. También sirve **Girar** (`GI`, o `RO`) de Revit.
+
+   Las cotas, las pendientes y los diámetros no cambian al moverla o girarla. Si el isométrico tiene otra bajante sin unir a la principal (por ejemplo BF-2), queda donde la estima el dibujo: selecciónela y muévala a su sitio. Para otra vivienda igual, cópiela (`CO`) o pulse otra vez el botón. Un **Ctrl+Z** deshace el modelado entero.
 
 Si al proyecto le faltan tipos de tubería o conducto con sus uniones (codos, tes, transiciones), antes de colocar se ofrece **Preparar proyecto**, como en CAD-REV: sin eso no se crea ninguna unión.
 

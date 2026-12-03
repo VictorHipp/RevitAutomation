@@ -155,7 +155,8 @@ public static class IsometricTests
         check(vb.Assumed.Any(s => s.Contains("z=")) && vb.Assumed.Any(s => s.Contains("2 % SUPUESTO")),
             "Vivienda B: el informe dice que no hay cota «z=», de dónde sale la altura y que la pendiente (sin rótulo) es un 2 % SUPUESTO");
         RunDucts(check, folder);
-        RunPlanMatch(check, va);
+        RunPaperAnchor(check, va);
+        RunDiameterChange(check);
     }
 
     /// <summary>
@@ -241,28 +242,36 @@ public static class IsometricTests
     }
 
     /// <summary>
-    /// Colocación automática: la vivienda A del isométrico (inodoro y lavabo) sobre una planta donde está girada 90° y
-    /// desplazada, con los aparatos de la planta a 15–20 cm de donde los pone el isométrico (dibujo a mano); después dos
-    /// viviendas iguales; y el tipo de vivienda del título.
+    /// Colocación con clic: da igual en qué punto de la bajante dibujada se haga clic, la red va a la llegada de la bajante
+    /// tal como está en el papel; un clic lejos del isométrico se usa tal cual.
     /// </summary>
-    private static void RunPlanMatch(Action<bool, string> check, IsoView va)
+    private static void RunPaperAnchor(Action<bool, string> check, IsoView va)
     {
-        SanitaryFixture F(string name, double x, double y) => new(name, "APARATOS", new P3(x, y, 0), Array.Empty<(P3, P3)>(), 0);
-        // Giro 90°: (x, y) → (-y, x); origen de la bajante en (10000, 5000).
-        var plan = new List<SanitaryFixture> { F("M_Inodoro - Suspendido", 8650, 2000), F("Lavabo 600x450", 9200, 3350), F("Fregadero 2 senos", 50000, 50000) };
-        var fits = IsoPlanMatcher.FindAll(va, plan);
-        var stack = fits.FirstOrDefault()?.ToPlan(new P3(0, 0, -450));
-        check(fits.Count == 1 && fits[0].RotationDeg == 90 && !fits[0].Mirrored && fits[0].Pairs.Count == 2 && stack is { } s &&
-              Math.Abs(s.X - 10000) < 200 && Math.Abs(s.Y - 5000) < 200 && s.Z == -450,
-            $"Colocar solo: el isométrico encaja girado 90° sobre la planta por sus aparatos y su bajante cae en su sitio ({stack}, desvío {fits.FirstOrDefault()?.RmsMm:0} mm)");
-        plan.Add(F("M_Inodoro - Suspendido", 38650, 2000));
-        plan.Add(F("Lavabo 600x450", 39200, 3350));
-        fits = IsoPlanMatcher.FindAll(va, plan);
-        check(fits.Count == 2 && fits.All(f => f.RotationDeg == 90), $"Colocar solo: dos viviendas iguales en la planta → la red en las dos ({fits.Count})");
-        check(IsoPlanMatcher.FindAll(va, new List<SanitaryFixture> { F("Fregadero", 0, 0), F("Inodoro", 90000, 0) }).Count == 0,
-            "Colocar solo: si los aparatos de la planta no encajan, no se coloca (se pide el clic)");
-        check(IsoPlanMatcher.TypeOf("ISOMÉTRICO DE SANEAMIENTO FECAL - VIVIENDA TIPO 1A") == "TIPO 1A" && IsoPlanMatcher.TypeOf("ISOMÉTRICO - ZONA 1") is null,
-            "Colocar solo: el tipo de vivienda del título («TIPO 1A») separa viviendas con el mismo baño");
+        var stack = va.PaperStacks.FirstOrDefault();
+        check(va.PaperStacks.Count > 0 && stack.MaxY - stack.MinY > 100, $"ISO-REV clic: la bajante dibujada se guarda en el papel ({va.PaperStacks.Count})");
+        var top = va.PaperAnchor((stack.X + 80, stack.MaxY - 10), 1);
+        var middle = va.PaperAnchor((stack.X - 120, (stack.MinY + stack.MaxY) / 2), 1);
+        check(top == va.PaperOrigin && middle == va.PaperOrigin,
+            $"ISO-REV clic: arriba o en medio de la bajante, la red va a su llegada dibujada ({va.PaperOrigin})");
+        var b = va.DrawingBox;
+        check(va.PaperAnchor((b.MaxX + 50000, b.MaxY + 50000), 1) is null, "ISO-REV clic: un clic fuera del isométrico se usa tal cual");
+    }
+
+    /// <summary>
+    /// Diámetros: dos tramos en línea del isométrico con distinto Ø (Ø110 y Ø90) siguen siendo dos, con una transición entre
+    /// ellos; antes se fundían en uno y se perdía un diámetro (ISO-REV pasa el Ø de cada tramo como su ancho).
+    /// </summary>
+    private static void RunDiameterChange(Action<bool, string> check)
+    {
+        var segs = new[]
+        {
+            new CadSegment { Layer = "SANEAMIENTO", Start = new P3(0, 0, -450), End = new P3(1500, 0, -420), WidthMm = 110, EntityIndex = 0 },
+            new CadSegment { Layer = "SANEAMIENTO", Start = new P3(1500, 0, -420), End = new P3(3000, 0, -390), WidthMm = 90, EntityIndex = 1 },
+        };
+        var net = NetworkBuilder.Build(segs, new NetworkBuilder.Settings { UnitToMm = 1, ToleranceMm = PlanDefaults.ToleranceMm, MinLengthMm = PlanDefaults.MinLengthMm, FlattenZ = false });
+        check(net.Segments.Count == 2 && net.Junctions.Count(j => j.Kind == JunctionKind.Transicion) == 1,
+            $"ISO-REV diámetros: Ø110 y Ø90 en línea quedan como dos tramos con su reducción ({net.Segments.Count} tramos, " +
+            $"{string.Join(", ", net.Junctions.Select(j => j.Kind))})");
     }
 
     private static bool Near(P3 p, double x, double y, double z) => Math.Abs(p.X - x) < 2 && Math.Abs(p.Y - y) < 2 && Math.Abs(p.Z - z) < 2;

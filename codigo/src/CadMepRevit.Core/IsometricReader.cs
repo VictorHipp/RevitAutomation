@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace CadMepRevit.Core;
@@ -48,6 +48,28 @@ public sealed class IsoView
     public List<string> Notes { get; } = new();
     /// <summary>Valores que no da el plano y se han supuesto (van marcados SUPUESTO en el informe).</summary>
     public List<string> Assumed { get; } = new();
+    /// <summary>
+    /// Llegada de la bajante principal tal como está dibujada en el papel (unidades del dibujo): el punto (0, 0) local de
+    /// la red. ISO-REV coloca la red ahí cuando se hace clic sobre la bajante dibujada, en cualquier punto de ella.
+    /// </summary>
+    public (double X, double Y) PaperOrigin { get; internal set; }
+    /// <summary>Bajantes tal como están dibujadas en el papel (unidades del dibujo): su X y de qué Y a qué Y van.</summary>
+    public List<(string Name, double X, double MinY, double MaxY)> PaperStacks { get; } = new();
+    /// <summary>
+    /// Dónde va el (0, 0) de la red si se ha hecho clic en <paramref name="click"/> (unidades del dibujo): si el clic cae
+    /// sobre una bajante dibujada (a menos de <paramref name="toleranceMm"/>, en cualquier punto de su altura) o dentro del
+    /// isométrico, la llegada de la bajante principal en el papel (<see cref="PaperOrigin"/>); si cae fuera, null (se usa
+    /// el clic tal cual). Así da igual en qué punto de la bajante se haga clic.
+    /// </summary>
+    public (double X, double Y)? PaperAnchor((double X, double Y) click, double unitToMm, double toleranceMm = 500)
+    {
+        double tol = toleranceMm / Math.Max(unitToMm, 1e-9);
+        bool onStack = PaperStacks.Any(s => Math.Abs(click.X - s.X) <= tol && click.Y >= s.MinY - tol && click.Y <= s.MaxY + tol);
+        var b = DrawingBox;
+        bool inside = b.MaxX > b.MinX && click.X >= b.MinX - tol && click.X <= b.MaxX + tol && click.Y >= b.MinY - tol && click.Y <= b.MaxY + tol;
+        return onStack || inside ? PaperOrigin : null;
+    }
+
     /// <summary>Rectángulo del isométrico en el dibujo (unidades del dibujo), para que el usuario lo identifique.</summary>
     public (double MinX, double MinY, double MaxX, double MaxY) DrawingBox { get; internal set; }
     public double TotalLengthMm => Pipes.Sum(p => p.Length);
@@ -440,6 +462,7 @@ public static class IsometricReader
         Walk(roots[mainPart]);
         foreach (int p in Enumerable.Range(0, comps.Count).Where(p => p != mainPart)) Walk(roots[p]);
         var origin = drawn[roots[mainPart]];
+        view.PaperOrigin = nodes[roots[mainPart]];
         if (comps.Count > 1)
             view.Assumed.Add($"El isométrico tiene {comps.Count} partes sin unir entre sí: la posición de las demás respecto a la principal sale del papel " +
                              "suponiendo su llegada a la misma altura (el isométrico no da la profundidad). Al colocarlo se pide un clic en cada una para fijarla.");
@@ -652,6 +675,8 @@ public static class IsometricReader
             double bottom = stackNodes.Count > 0 ? stackNodes.Min(n => real[n]) : real[roots[s.Part]];
             var point = Local(drawn[s.Arrival], origin, k, bottom);
             view.Stacks.Add(new IsoStack(s.Name, s.Part, point, s.Diameter, s.Part != mainPart, s.Height));
+            var paperNodes = s.Edges.SelectMany(e => new[] { edges[e].A, edges[e].B }).Distinct().Select(n => nodes[n]).ToList();
+            view.PaperStacks.Add((s.Name, paperNodes.Average(n => n.X), paperNodes.Min(n => n.Y), paperNodes.Max(n => n.Y)));
         }
         for (int p = 0; p < comps.Count; p++)
         {

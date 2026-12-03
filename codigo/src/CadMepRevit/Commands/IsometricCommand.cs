@@ -17,9 +17,10 @@ namespace CadMepRevit.Commands;
 /// <item>Se elige el DWG/DXF; <see cref="IsometricReader"/> encuentra sus isométricos y los pasa a 3D (los textos
 /// mandan: «z=», «h=», «Ø», «%»).</item>
 /// <item>Se elige cuál (p. ej. «VIVIENDA TIPO 1A») y en qué niveles se repite.</item>
-/// <item>Clic en la planta donde va su bajante; vista previa en planta con «Girar 90°»; clic en las demás bajantes si las
-/// hay. Se repite para cada vivienda igual (Esc termina).</item>
+/// <item>Clic en la bajante del isométrico dibujado en el CAD (en cualquier punto de ella: se ajusta a su llegada) o donde
+/// vaya en la planta.</item>
 /// <item>Se modela con el motor de CAD-REV (tipos, sistemas, codos, tes, reducciones) y se escribe un informe.</item>
+/// <item>Lo creado queda seleccionado para encajarlo con Desplazar y Girar de Revit (ratón, cualquier ángulo).</item>
 /// </list>
 /// Todo dentro de un TransactionGroup: un solo Ctrl+Z lo deshace.
 /// </summary>
@@ -111,119 +112,53 @@ public class IsometricCommand : IExternalCommand
                            $"{(f.HeightMm is double h ? $" a {h:0} mm del suelo" : "")} («{f.Text}»).");
         log.AppendLine();
 
-        // Colocación automática: si el mismo plano trae la planta de la vivienda (con sus aparatos), el isométrico se encaja
-        // sobre ella por sus aparatos y se coloca encima del CAD vinculado, sin clics. Si no encaja, se coloca con clic.
+        // Colocación: un clic sobre la bajante del isométrico dibujado en el CAD (en cualquier punto de ella) o donde vaya
+        // en la planta. La red se modela ahí y queda seleccionada para moverla y girarla con las herramientas de Revit
+        // (Desplazar, Girar), con el ratón y a cualquier ángulo: el isométrico está dibujado a mano y un giro de 90° en 90°
+        // nunca encaja del todo.
         double unitToMm = DrawingUnits.ToMillimeters(drawing.HeaderUnit ?? DrawingUnit.Milimetros);
-        var fits = IsoPlanMatcher.FindAll(view, drawing.SanitaryFixtures, unitToMm);
-        bool useAuto = false;
-        Transform cadToProject = Transform.Identity;
-        string cadNote = "";
-        if (fits.Count > 0)
-        {
-            var (cadT, note, _) = CadPlacement.Find(doc, path, drawing, unitToMm);
-            cadNote = note;
-            if (cadT is not null) cadToProject = cadT;
-            var ask = new TaskDialog(Title)
-            {
-                MainInstruction = $"«{Short(view.Title)}» encaja sobre la planta del plano ({fits.Count} vivienda{(fits.Count == 1 ? "" : "s")}).",
-                MainContent = string.Join("\n", fits.Select((f, i) => $"{i + 1}) {(f.ByName.Length > 0 ? f.ByName + ", " : "")}giro {f.RotationDeg:0}°" +
-                                  (f.Mirrored ? " en simetría" : "") + $", {f.Pairs.Count} aparatos emparejados ({string.Join(", ", f.Pairs.Select(p => p.Iso))}), " +
-                                  $"desvío medio {f.RmsMm:0} mm")) +
-                              "\n\nEl isométrico está dibujado a mano: la red queda a unos centímetros de su sitio real; revise la bajante." +
-                              (cadT is null ? "\n\nAtención: el plano no está vinculado en el proyecto; se usan las coordenadas del DWG. " +
-                                              "Para que quede encima de la planta, vincúlelo (Insertar › Vincular CAD) y repita." : ""),
-                CommonButtons = TaskDialogCommonButtons.Cancel
-            };
-            ask.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Colocar automáticamente sobre la planta", "Sin clics, en los niveles elegidos.");
-            ask.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Colocarlo yo con un clic en la bajante", "Como antes: clic, vista previa y «Girar 90°».");
-            var answer = ask.Show();
-            if (answer == TaskDialogResult.CommandLink1) useAuto = true;
-            else if (answer != TaskDialogResult.CommandLink2) return Result.Cancelled;
-        }
-
-        int placed = 0, failures = 0;
+        var (cadToProject, cadNote, _) = CadPlacement.Find(doc, path, drawing, unitToMm);
         string anchorName = view.Parts.FirstOrDefault(p => !p.Estimated)?.AnchorName ?? "salida";
         string anchorWhat = view.HasStack ? (Kind == MepKind.Conducto ? "el montante" : "la bajante") + " " + anchorName
             : "el punto de referencia (la cota «z=» o el punto más bajo del isométrico)";
+        XYZ click;
+        try
+        {
+            click = uidoc.Selection.PickPoint(Snaps,
+                $"{Title}: clic en {anchorWhat} de «{Short(view.Title)}» (sobre el isométrico del CAD, en cualquier punto de ella) o donde vaya en la planta. Esc cancela.");
+        }
+        catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
+        var (anchor, anchorNote) = Anchor(view, click, cadToProject, unitToMm, anchorWhat);
+        var placement = Placement(anchor, rotation);
+
+        int failures = 0;
+        var created = new List<ElementId>();
+        long lastIdBefore = LastMepId(doc);
         using var group = new TransactionGroup(doc, Title);
         group.Start();
         try
         {
-            if (useAuto)
+            log.AppendLine("COLOCACIÓN");
+            log.AppendLine("  " + anchorNote);
+            log.AppendLine("  " + cadNote);
+            foreach (var part in view.Parts.Where(p => p.Estimated))
+                log.AppendLine($"  SUPUESTO: {part.AnchorName} queda donde la estima el isométrico (el papel no da la profundidad): selecciónela y muévala a su sitio.");
+            log.AppendLine();
+            foreach (var level in chosenLevels)
             {
-                log.AppendLine("COLOCACIÓN AUTOMÁTICA SOBRE LA PLANTA DEL PLANO");
-                log.AppendLine("  " + cadNote);
-                foreach (var fit in fits)
-                {
-                    foreach (var level in chosenLevels)
-                    {
-                        double? storey = StoreyMm(levels, level);
-                        // De mm locales del isométrico a mm del dibujo (encima de su planta); el CAD vinculado lleva al proyecto.
-                        var pipes = view.Pipes.Concat(view.StackPieces(storey ?? 3000))
-                            .Select(p => p with { Start = fit.ToPlan(p.Start, p.Part), End = fit.ToPlan(p.End, p.Part) }).ToList();
-                        log.AppendLine($"COLOCACIÓN {placed + 1} · nivel {level.Name} · {(fit.ByName.Length > 0 ? fit.ByName + " · " : "")}giro {fit.RotationDeg:0}°" +
-                                       (fit.Mirrored ? " en simetría" : "") + $" · desvío medio {fit.RmsMm:0} mm");
-                        foreach (var pr in fit.Pairs) log.AppendLine($"  {pr.Iso} ↔ aparato de la planta a {pr.DistanceMm:0} mm");
-                        foreach (var pr in fit.PartPairs) log.AppendLine($"  {pr.Iso} ↔ aparato de la planta (encaja su parte suelta)");
-                        foreach (var n in fit.Notes) log.AppendLine("  " + n);
-                        if (storey is null && view.HasStack)
-                            log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
-                        var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, cadToProject, path);
-                        foreach (var n in notes.Where(n => !string.IsNullOrWhiteSpace(n))) log.AppendLine("  " + n.Replace("\n", "\n  "));
-                        if (report is null || report.Status != TransactionStatus.Committed) failures++;
-                        log.AppendLine();
-                    }
-                    placed++;
-                }
+                double? storey = StoreyMm(levels, level);
+                var pipes = view.Pipes.Concat(view.StackPieces(storey ?? 3000)).ToList();
+                log.AppendLine($"NIVEL {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro inicial {rotation:0}°");
+                if (storey is null && view.HasStack)
+                    log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
+                var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, placement, path);
+                foreach (var n in notes.Where(n => !string.IsNullOrWhiteSpace(n))) log.AppendLine("  " + n.Replace("\n", "\n  "));
+                if (report is null || report.Status != TransactionStatus.Committed) failures++;
+                log.AppendLine();
             }
-            else while (true)
-            {
-                XYZ anchor;
-                try
-                {
-                    anchor = uidoc.Selection.PickPoint(Snaps,
-                        $"{Title}: clic donde va {anchorWhat} de «{Short(view.Title)}» ({placed} colocadas; Esc termina).");
-                }
-                catch (Autodesk.Revit.Exceptions.OperationCanceledException) { break; }
-
-                // Vista previa en planta con «Girar 90°».
-                var choice = PreviewLoop(doc, uidoc, planView, view, anchor, ref rotation, Title);
-                if (choice == PreviewChoice.Skip) continue;
-                if (choice == PreviewChoice.Stop) break;
-                var placement = Placement(anchor, rotation);
-
-                // Las demás partes (otras bajantes sin unir a la principal): clic para fijarlas.
-                var shifts = new Dictionary<int, P3>();
-                foreach (var part in view.Parts.Where(p => p.Estimated))
-                {
-                    try
-                    {
-                        var q = uidoc.Selection.PickPoint(Snaps, $"{Title}: clic en {part.AnchorName} (Esc: dejarla donde la estima el isométrico).");
-                        var local = placement.Inverse.OfPoint(new XYZ(q.X, q.Y, 0));
-                        shifts[part.Index] = new P3(local.X * 304.8 - part.Anchor.X, local.Y * 304.8 - part.Anchor.Y, 0);
-                    }
-                    catch (Autodesk.Revit.Exceptions.OperationCanceledException)
-                    {
-                        log.AppendLine($"  SUPUESTO: {part.AnchorName} queda donde la estima el isométrico (sin clic).");
-                    }
-                }
-
-                foreach (var level in chosenLevels)
-                {
-                    double? storey = StoreyMm(levels, level);
-                    var pipes = Shifted(view.Pipes.Concat(view.StackPieces(storey ?? 3000)), shifts).ToList();
-                    log.AppendLine($"COLOCACIÓN {placed + 1} · nivel {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro {rotation:0}°");
-                    if (storey is null && view.HasStack)
-                        log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
-                    var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, placement, path);
-                    foreach (var n in notes.Where(n => !string.IsNullOrWhiteSpace(n))) log.AppendLine("  " + n.Replace("\n", "\n  "));
-                    if (report is null || report.Status != TransactionStatus.Committed) failures++;
-                    log.AppendLine();
-                }
-                placed++;
-            }
-            if (placed == 0) { group.RollBack(); return Result.Cancelled; }
-            group.Assimilate();
+            created = CreatedSince(doc, lastIdBefore);
+            if (created.Count == 0 && failures == chosenLevels.Count) { group.RollBack(); }
+            else group.Assimilate();
         }
         catch (Exception ex)
         {
@@ -233,66 +168,65 @@ public class IsometricCommand : IExternalCommand
             return Result.Failed;
         }
 
+        // La red queda seleccionada: Desplazar y Girar de Revit la mueven entera (tuberías, codos, tes y accesorios juntos).
+        try { if (created.Count > 0) uidoc.Selection.SetElementIds(created); } catch { /* la selección es solo una ayuda */ }
+        // Mientras siga seleccionada, Ctrl + rueda del ratón la gira alrededor de su bajante.
+        bool wheel = false;
+        try { wheel = created.Count > 0 && IsoRotateMode.Start(created); } catch { wheel = false; }
+
         string file = SaveReport(log.ToString());
-        Messages.Info($"{placed} colocaciones en {chosenLevels.Count} nivel(es) desde «{Short(view.Title)}».",
-            (failures > 0 ? $"En {failures} casos Revit no pudo crearlo todo: vea el informe. " : "") +
-            "Revise en 3D " + (Kind == MepKind.Conducto ? "las cotas, las medidas y las uniones" : "las pendientes, las bajadas a los aparatos y las uniones") +
-            ". Ctrl+Z lo deshace todo.\n\nInforme: " + file,
+        Messages.Info($"«{Short(view.Title)}» modelado en {chosenLevels.Count} nivel(es): {created.Count} elementos, que quedan seleccionados.",
+            (failures > 0 ? $"En {failures} nivel(es) Revit no pudo crearlo todo: vea el informe. " : "") +
+            "Ahora encájelo sobre el CAD con el ratón, sin deseleccionar:\n" +
+            "• Mover: Desplazar (DE o MV), clic en la bajante y clic donde va.\n" +
+            (wheel
+                ? $"• Girar: Ctrl + rueda del ratón, {IsoRotateMode.StepDegrees:0}° por muesca (Ctrl + Mayús + rueda: {IsoRotateMode.BigStepDegrees:0}°), " +
+                  "alrededor de la bajante. Funciona mientras la red siga seleccionada; al deseleccionarla, la rueda vuelve a hacer zoom.\n"
+                : "• Girar: Girar (GI o RO), arrastre el centro de giro a la bajante y gire a cualquier ángulo.\n") +
+            "Las cotas, pendientes y diámetros no cambian al moverlo o girarlo. Para otra vivienda igual, cópiela (CO) o pulse otra vez el botón. " +
+            "Ctrl+Z deshace el modelado entero.\n\nInforme: " + file,
             log.ToString());
         return Result.Succeeded;
     }
 
-    // ---------------------------------------------------------------- vista previa
+    // ---------------------------------------------------------------- colocación
 
-    private enum PreviewChoice { Accept, Skip, Stop }
-
-    /// <summary>Dibuja la red en planta (líneas de detalle temporales) y pregunta; «Girar 90°» repite con otro giro.</summary>
-    private static PreviewChoice PreviewLoop(Document doc, UIDocument uidoc, ViewPlan planView, IsoView view, XYZ anchor, ref double rotation, string Title)
+    /// <summary>
+    /// Punto del proyecto donde va el (0, 0) de la red. Si el clic cae sobre la bajante del isométrico dibujado (o dentro de
+    /// él) en el CAD del proyecto, la llegada de la bajante en el papel, sea cual sea el punto de la bajante en que se hizo
+    /// clic; si no, el clic tal cual.
+    /// </summary>
+    private static (XYZ Anchor, string Note) Anchor(IsoView view, XYZ click, Transform? cadToProject, double unitToMm, string anchorWhat)
     {
-        double z = planView.GenLevel.ProjectElevation;
-        while (true)
-        {
-            var placement = Placement(anchor, rotation);
-            using var preview = new Transaction(doc, "Vista previa del isométrico");
-            preview.Start();
-            try
-            {
-                foreach (var p in view.Pipes.Concat(view.StackPieces(1)))
-                {
-                    var a = placement.OfPoint(new XYZ(p.Start.X / 304.8, p.Start.Y / 304.8, 0));
-                    var b = placement.OfPoint(new XYZ(p.End.X / 304.8, p.End.Y / 304.8, 0));
-                    a = new XYZ(a.X, a.Y, z); b = new XYZ(b.X, b.Y, z);
-                    if (a.DistanceTo(b) > 0.01) doc.Create.NewDetailCurve(planView, Line.CreateBound(a, b));
-                    else if (p.IsStack)
-                        doc.Create.NewDetailCurve(planView, Arc.Create(a, 150 / 304.8, 0, 2 * Math.PI * 0.999, XYZ.BasisX, XYZ.BasisY));
-                }
-                doc.Regenerate();
-                uidoc.RefreshActiveView();
-                var dialog = new TaskDialog(Title)
-                {
-                    MainInstruction = $"¿Coloco aquí «{Short(view.Title)}»? (giro {rotation:0}°)",
-                    MainContent = "La red se ve en planta con líneas provisionales. Si está girada, pulse «Girar 90°» hasta que encaje con la vivienda. " +
-                                  "Las cotas, pendientes y diámetros son los del isométrico.",
-                    CommonButtons = TaskDialogCommonButtons.Cancel
-                };
-                dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Colocar aquí");
-                dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Girar 90°");
-                dialog.AddCommandLink(TaskDialogCommandLinkId.CommandLink3, "Elegir otro punto");
-                var answer = dialog.Show();
-                switch (answer)
-                {
-                    case TaskDialogResult.CommandLink1: return PreviewChoice.Accept;
-                    case TaskDialogResult.CommandLink2: rotation = (rotation + 90) % 360; break;
-                    case TaskDialogResult.CommandLink3: return PreviewChoice.Skip;
-                    default: return PreviewChoice.Stop;
-                }
-            }
-            finally
-            {
-                if (preview.GetStatus() == TransactionStatus.Started) preview.RollBack();
-            }
-        }
+        var flat = new XYZ(click.X, click.Y, 0);
+        if (cadToProject is null)
+            return (flat, $"Clic en ({click.X * 304.8:0}, {click.Y * 304.8:0}) mm: el plano no está vinculado en el proyecto, se usa el clic tal cual.");
+        // Del proyecto (pies) al dibujo: el CAD lleva mm del dibujo (en pies) al proyecto.
+        var inDrawing = cadToProject.Inverse.OfPoint(flat);
+        var paper = view.PaperAnchor((inDrawing.X * 304.8 / unitToMm, inDrawing.Y * 304.8 / unitToMm), unitToMm);
+        if (paper is not { } p)
+            return (flat, $"Clic en ({click.X * 304.8:0}, {click.Y * 304.8:0}) mm, fuera del isométrico dibujado: se usa el clic tal cual.");
+        var q = cadToProject.OfPoint(new XYZ(p.X * unitToMm / 304.8, p.Y * unitToMm / 304.8, 0));
+        return (new XYZ(q.X, q.Y, 0), $"Clic sobre el isométrico dibujado: {anchorWhat} se coloca en su llegada tal como está dibujada " +
+                                       $"(se corrige {flat.DistanceTo(new XYZ(q.X, q.Y, 0)) * 304.8:0} mm desde el clic).");
     }
+
+    private static readonly BuiltInCategory[] MepCategories =
+    {
+        BuiltInCategory.OST_PipeCurves, BuiltInCategory.OST_PipeFitting, BuiltInCategory.OST_PipeAccessory, BuiltInCategory.OST_FlexPipeCurves,
+        BuiltInCategory.OST_DuctCurves, BuiltInCategory.OST_DuctFitting, BuiltInCategory.OST_DuctAccessory, BuiltInCategory.OST_DuctTerminal,
+        BuiltInCategory.OST_FlexDuctCurves, BuiltInCategory.OST_PlumbingFixtures, BuiltInCategory.OST_MechanicalEquipment, BuiltInCategory.OST_GenericModel
+    };
+
+    private static FilteredElementCollector MepElements(Document doc) =>
+        new FilteredElementCollector(doc).WherePasses(new ElementMulticategoryFilter(MepCategories)).WhereElementIsNotElementType();
+
+    /// <summary>Número del último elemento de instalaciones del proyecto: los que se creen después tendrán uno mayor.</summary>
+    private static long LastMepId(Document doc) => MepElements(doc).Select(e => e.Id.Value).DefaultIfEmpty(0).Max();
+
+    /// <summary>Lo creado por este botón (tuberías o conductos, uniones, accesorios), para dejarlo seleccionado.</summary>
+    private static List<ElementId> CreatedSince(Document doc, long lastIdBefore) =>
+        MepElements(doc).Where(e => e.Id.Value > lastIdBefore && e.ViewSpecific == false).Select(e => e.Id).ToList();
 
     // ---------------------------------------------------------------- ayudas
 
@@ -303,9 +237,6 @@ public class IsometricCommand : IExternalCommand
         t.Origin = new XYZ(anchor.X, anchor.Y, 0);
         return t;
     }
-
-    private static IEnumerable<IsoPipe> Shifted(IEnumerable<IsoPipe> pipes, Dictionary<int, P3> shifts) =>
-        pipes.Select(p => shifts.TryGetValue(p.Part, out var d) ? p with { Start = p.Start + d, End = p.End + d } : p);
 
     /// <summary>Altura de planta (mm) hasta el nivel de encima, si es razonable (1,5 a 10 m).</summary>
     private static double? StoreyMm(List<Level> levels, Level level)

@@ -753,8 +753,10 @@ public class ModelFromCadCommand : IExternalCommand
         // Un dibujo «de mentira» con los tramos 3D en mm, todos en la capa de la red (las uniones solo se hacen en una capa).
         var drawing = new CadDrawing { Path = sourcePath, HeaderUnit = DrawingUnit.Milimetros, HeaderUnitText = "mm (isométrico)" };
         int index = 0;
+        // Cada tramo lleva su Ø del isométrico: así dos tramos en línea con distinto Ø no se funden en uno (perdiendo la
+        // reducción y quedándose con un solo diámetro) y su nudo se clasifica como transición.
         foreach (var p in pipes)
-            drawing.Segments.Add(new CadSegment { Layer = view.Layer, Start = p.Start, End = p.End, Source = "ISOMETRICO", EntityIndex = index++ });
+            drawing.Segments.Add(new CadSegment { Layer = view.Layer, Start = p.Start, End = p.End, Source = "ISOMETRICO", EntityIndex = index++, WidthMm = p.DiameterMm });
         drawing.AllLayers.Add(view.Layer);
 
         var runner = new ScopedRun(scope);

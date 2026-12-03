@@ -50,9 +50,8 @@ isométrico al modelo de Revit». Decisiones del usuario (02-12-2026):
 
 1. Vista activa: una **planta** (en ella se hace clic). Se elige el DWG/DXF y el isométrico (lista con lo leído y lo
    SUPUESTO), los **niveles** donde se repite (por defecto el de la vista) y el giro inicial.
-2. **Clic en la bajante** → vista previa en planta (líneas de detalle provisionales, se deshacen) con «Colocar aquí»,
-   «Girar 90°», «Elegir otro punto» y Cancelar (termina). Después, clic en las demás bajantes (partes sueltas) o Esc
-   para dejarlas donde las estima el papel. Se repite para cada vivienda igual; Esc termina.
+2. **Clic en la bajante** sobre el isométrico dibujado en el CAD (en cualquier punto de ella) o donde vaya en la planta;
+   la red se modela ahí y queda seleccionada para encajarla con Desplazar y Girar de Revit (ver 4c).
 3. Por cada colocación y nivel: un dibujo «de mentira» en mm con los tramos 3D (todos en la capa de la red) y el trozo
    de bajante de la planta (desde 300 mm bajo la llegada más baja, de la altura hasta el nivel de encima; 3000 mm
    SUPUESTO si no hay), y el motor de siempre: `PrepareProject`, `AutoPlanner.Create(..., fromIsometric: true)`
@@ -86,26 +85,44 @@ La comparación de planes (cinco botones) no cambia: el parámetro `fromIsometri
 - Probado solo con `ejemplos/isometrico/isometrico_conductos.dxf` (sintético). **Faltan isométricos reales de
   conductos** (el usuario los enviará): puede que vengan a doble línea, que hoy no se lee.
 
-## 4c. Colocación automática (02-12-2026, pedida por el usuario tras la primera prueba en Revit)
+## 4c. Colocación con clic y Desplazar/Girar de Revit (03-12-2026; sustituye a la automática)
 
-`Core/IsoPlanMatcher.cs`: los aparatos del isométrico (por su nombre: inodoro, lavabo, ducha = bañera, fregadero, bidé…)
-se emparejan con los aparatos sanitarios de la planta del mismo dibujo (`CadDrawing.SanitaryFixtures`, también dentro
-de la arquitectura exportada de Revit): cada pareja posible como ancla, con giros de 0/90/180/270° y en simetría
-(penalizada), traslado ajustado por el centro de las parejas, aparatos a menos de 1,5 m. Se acepta con al menos 2 y el
-60 % de los emparejables y desvío medio ≤ 900 mm. Si el título dice «TIPO 1A» y los aparatos de la planta lo llevan,
-solo se buscan esos (2A y 2B tienen el mismo baño). Las partes sueltas (BF-2) se encajan con el mismo giro por sus
-aparatos. Se repite en las demás viviendas iguales si encajan igual de bien. En Revit, la red pasa a coordenadas del
-dibujo y `CadPlacement.Find` la lleva encima del DWG vinculado; si no encaja, se coloca con clic como antes.
-Con el isométrico real: 1A → planta 1A (giro 0°, 4 aparatos, 452 mm), 2A → 2A (90°, 354 mm), 2B → 2B (90°, 387 mm,
-y BF-2 por el fregadero).
+El usuario probó la colocación en Revit: con clic en distintos puntos de la bajante la red no caía en su sitio y con
+giros de 90° nunca encajaba (el isométrico está dibujado a mano). Decisiones del usuario (03-12-2026): **quitar la
+colocación automática** («es muy complicado que funcione»), colocar **sobre el isométrico dibujado en el CAD** y
+dejar **moverlo con el ratón y girarlo** a cualquier ángulo: se modela y se encaja después con las herramientas de
+Revit («Modelar y luego mover»).
+
+- `IsoView.PaperOrigin` (la llegada de la bajante principal en el papel) y `IsoView.PaperStacks` (cada bajante
+  dibujada: X y de qué Y a qué Y). `IsoView.PaperAnchor(clic)`: si el clic cae a menos de 500 mm de una bajante
+  dibujada (en cualquier punto de su altura) o dentro del isométrico, devuelve `PaperOrigin`; si no, null.
+- `IsometricCommand`: un clic; con el CAD en el proyecto (`CadPlacement.Find`), el clic se pasa al dibujo y se ajusta a
+  `PaperAnchor`; sin CAD o fuera del isométrico, el clic tal cual. Se modela en los niveles elegidos con el giro inicial
+  del formulario y todo lo creado (tuberías o conductos, uniones, accesorios: elementos de instalaciones con número
+  mayor que el último de antes) queda **seleccionado**; el mensaje explica Desplazar (DE/MV) y Girar (GI/RO). Sin vista
+  previa, sin «Girar 90°» y sin clics en las partes sueltas: quedan donde las estima el papel (SUPUESTO en el informe)
+  y se mueven a mano. Una colocación por pulsación (otra vivienda: copiar o volver a pulsar).
+- **Girar con Ctrl + rueda** (pedido por el usuario el mismo día: «mover con el clic como ahora y girar con Ctrl y la
+  ruedita mientras siga seleccionado»): `Revit/IsoRotateMode.cs`. La API de Revit no da la rueda del ratón: un enganche
+  de ratón de Windows (`WH_MOUSE_LL`) solo actúa con Ctrl pulsado, Revit en primer plano y el modo activo; se come esa
+  rueda (no hay zoom) y un `ExternalEvent` gira lo seleccionado 1° por muesca (Ctrl + Mayús: 15°) alrededor de la
+  bajante (el tubo o conducto vertical más largo de la selección; si no hay, el centro). El modo se apaga cuando la
+  selección deja de ser solo elementos creados por ISO-REV (la primera Ctrl + rueda después de deseleccionar no hace
+  zoom). Cada giro es una transacción (un Ctrl+Z por giro). Mover sigue siendo Desplazar de Revit.
+- Borrado `Core/IsoPlanMatcher.cs` y sus pruebas.
+- **Diámetros** (revisados a petición del usuario): `BuildFromIsometric` pasaba los tramos sin ancho, así que
+  `NetworkBuilder.MergeCollinear` fundía dos tramos en línea de distinto Ø en uno (un solo diámetro, sin reducción).
+  Ahora cada `CadSegment` lleva `WidthMm` = su Ø del isométrico: siguen separados y su nudo es una transición
+  (prueba `RunDiameterChange`). En conductos rectangulares solo cuenta el ancho (un cambio solo de alto en línea
+  aún se funde).
 
 Primera prueba en Revit 2024 (02-12-2026): sin uniones porque el proyecto solo tenía el tipo «Por defecto» sin
 familias; ahora ISO-REV ofrece «Preparar proyecto» antes de colocar (el usuario lo confirmó cargando las familias).
 
 ## 5. Pendiente
 
-- **Probar dentro de Revit** (2023–2027): vista previa, giro, clics en las bajantes, uniones reales, pendientes y
-  bajadas, repetición en varios niveles y que el trozo de bajante enlaza entre plantas.
+- **Probar dentro de Revit** (2023–2027): clic sobre la bajante dibujada, mover y girar lo seleccionado, reducciones
+  en tramos en línea, uniones reales, pendientes, repetición en varios niveles y que el trozo de bajante enlaza entre plantas.
 - Pieza del bote sifónico y llegadas dobles a la bajante (hoy sin unir, en el informe).
 - Isométricos en perspectiva caballera (ejes a 0° y 45°): hoy solo isométrico a 30°.
 - Colocar los aparatos como familias (hoy solo las tuberías, como pidió el usuario).
