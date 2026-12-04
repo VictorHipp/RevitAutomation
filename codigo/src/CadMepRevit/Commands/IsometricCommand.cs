@@ -129,7 +129,7 @@ public class IsometricCommand : IExternalCommand
         bool byCoordinates = view.Grid is not null;
         if (view.Grid is not null)
         {
-            (placement, anchorNote) = CoordinatePlacement(doc, view);
+            (placement, anchorNote) = CoordinatePlacement(doc, view, path);
             cadNote = "Posición por la " + view.Grid.Describe() + ".";
         }
         else
@@ -180,8 +180,12 @@ public class IsometricCommand : IExternalCommand
                 long levelStart = LastMepId(doc);
                 var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, placement, path);
                 foreach (var n in notes.Where(n => !string.IsNullOrWhiteSpace(n))) log.AppendLine("  " + n.Replace("\n", "\n  "));
-                // Válvulas de corte, caja de la llave general, llaves de escuadra en las tomas y bomba de calor.
+                // Válvulas de corte, caja de la llave general, llaves de escuadra en las tomas y bomba de calor. Si no hay
+                // ninguna válvula de corte en el proyecto ni en la caché, la de la plantilla alemana de Revit (dentro del grupo).
                 var partsLog = new List<string>();
+                if (view.Valves.Count > 0)
+                    try { if (IsoPartFamilies.CopyFromTemplates(doc, IsoPartKind.ValvulaCorte) is { } copied) partsLog.Add(copied); }
+                    catch (Exception ex) { partsLog.Add("No se pudo copiar la válvula de la plantilla de Revit: " + ex.Message); }
                 IsoPartsPlacer.Place(doc, level, view, placement, library, levelStart, partsLog);
                 foreach (var n in partsLog) log.AppendLine("  " + n);
                 if (report is null || report.Status != TransactionStatus.Committed) failures++;
@@ -248,14 +252,14 @@ public class IsometricCommand : IExternalCommand
     /// planta se buscan sobre el CAD del proyecto con el que coinciden (el plano de planta de la instalación); si ninguno
     /// coincide, son las del proyecto (origen interno de Revit).
     /// </summary>
-    private static (Transform T, string Note) CoordinatePlacement(Document doc, IsoView view)
+    private static (Transform T, string Note) CoordinatePlacement(Document doc, IsoView view, string isometricFile)
     {
         (double X, double Y) P(double x, double y) => view.PlanPoint(x, y)!.Value;
         // Puntos de la red en coordenadas de la planta, para buscar el CAD sobre el que caen.
         var samples = view.Pipes.SelectMany(p => new[] { p.Start, p.End }).Concat(view.Fixtures.Select(f => f.Point)).Concat(view.Stacks.Select(s => s.Point))
             .Select(q => P(q.X, q.Y)).Select(q => (Math.Round(q.X / 50), Math.Round(q.Y / 50))).Distinct()
             .Select(q => (q.Item1 * 50 / 304.8, q.Item2 * 50 / 304.8)).ToList();
-        var (cad, cadNote) = CadPlacement.FindByCoordinates(doc, samples);
+        var (cad, cadNote) = CadPlacement.FindByCoordinates(doc, samples, excludeFile: isometricFile);
         var toProject = cad ?? Transform.Identity;
         var o = P(0, 0); var x = P(1000, 0); var y = P(0, 1000);
         var t = Transform.Identity;

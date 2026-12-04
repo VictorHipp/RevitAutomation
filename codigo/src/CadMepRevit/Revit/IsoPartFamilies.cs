@@ -51,11 +51,14 @@ public static class IsoPartFamilies
         switch (kind)
         {
             case IsoPartKind.ValvulaCorte:
-                if (!Has("VALVULA", "VALVE", "LLAVE")) return 0;
+                // También en alemán («Kugelhahn»: válvula de bola; la única válvula de corte de las plantillas de Revit está en
+                // la alemana BIM_Gebaudetechnik).
+                if (!Has("VALVULA", "VALVE", "LLAVE", "HAHN", "VENTIL")) return 0;
                 if (Has("ESCUADRA", "ANGULO", "ANGLE", "RETENCION", "CHECK", "SEGURIDAD", "RELIEF", "REDUCTORA", "REDUCING", "EQUILIBR",
-                        "BALANCING", "TERMOSTAT", "MEZCLA", "MIXING", "VACIADO", "DRAIN", "MARIPOSA", "BUTTERFLY")) return 0;
-                return (Has("BOLA", "ESFERA", "BALL") ? 6 : 0) + (Has("CORTE", "PASO", "SHUTOFF", "SHUT-OFF", "ISOLAT") ? 4 : 0) +
-                       (Has("COMPUERTA", "GATE") ? 2 : 0) + 1;
+                        "BALANCING", "TERMOSTAT", "THERMOSTAT", "MEZCLA", "MIXING", "VACIADO", "DRAIN", "MARIPOSA", "BUTTERFLY", "3-WEGE", "3 WAY",
+                        "3-WAY", "DREIWEGE", "RUCKFLUSS", "SICHERHEIT", "HEIZKORPER", "ENTLUFT", "BELUFT", "REGEL", "ECKVENTIL", "DESCARGA", "FLUSH")) return 0;
+                return (Has("BOLA", "ESFERA", "BALL", "KUGEL") ? 6 : 0) + (Has("CORTE", "PASO", "SHUTOFF", "SHUT-OFF", "ISOLAT", "ABSPERR") ? 4 : 0) +
+                       (Has("COMPUERTA", "GATE", "SCHIEBER") ? 2 : 0) + 1;
             case IsoPartKind.LlaveEscuadra:
                 if (!Has("ESCUADRA", "ANGULO", "ANGLE")) return 0;
                 return (Has("VALVULA", "VALVE", "LLAVE", "STOP") ? 5 : 0) + (Has("ESCUADRA") ? 3 : 0) + 1;
@@ -154,6 +157,53 @@ public static class IsoPartFamilies
     }
 
     private static string SafeName(string name) => string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+
+    /// <summary>Plantillas de Revit que traen alguna de las piezas (revisadas las 626 instaladas el 04-12-2026: solo esta).</summary>
+    private static readonly (string FileName, IsoPartKind Kind)[] TemplatesWithParts = { ("BIM_Gebaudetechnik.rte", IsoPartKind.ValvulaCorte) };
+
+    /// <summary>
+    /// Si el proyecto no tiene la pieza ni está en la caché de este PC, la copia de una plantilla de Revit instalada que la
+    /// trae (la válvula de bola «Kugelhahn» de la plantilla alemana BIM_Gebaudetechnik, de esta versión o anteriores, en
+    /// cualquier unidad). Abre la plantilla sin mostrarla y la cierra sin guardar. Debe llamarse SIN ninguna transacción
+    /// abierta en <paramref name="doc"/> (abre la suya). Devuelve una línea para el informe, o null si no ha hecho nada.
+    /// </summary>
+    public static string? CopyFromTemplates(Document doc, IsoPartKind kind)
+    {
+        if (doc.IsModifiable || BestInProject(doc, kind) is not null) return null;
+        if (Directory.Exists(CacheFolder) && Directory.GetFiles(CacheFolder, "*.rfa").Any(f => Score(kind, Path.GetFileNameWithoutExtension(f)) > 0)) return null;
+        var app = doc.Application;
+        int year = int.TryParse(app.VersionNumber, out int y) ? y : DateTime.Now.Year;
+        var files = new List<string>();
+        foreach (var (fileName, partKind) in TemplatesWithParts.Where(t => t.Kind == kind))
+            for (int v = year; v >= 2023; v--)
+                foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+                {
+                    string folder = Path.Combine(drive.RootDirectory.FullName, "ProgramData", "Autodesk", $"RVT {v}", "Templates");
+                    try { if (Directory.Exists(folder)) files.AddRange(Directory.GetFiles(folder, fileName, SearchOption.AllDirectories)); }
+                    catch { /* carpeta sin permiso */ }
+                }
+        foreach (var file in files.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            Document? source = null;
+            try
+            {
+                source = app.NewProjectDocument(file);
+                var best = new FilteredElementCollector(source).OfClass(typeof(FamilySymbol)).WherePasses(new ElementMulticategoryFilter(Categories(kind)))
+                    .Cast<FamilySymbol>().Where(s => Score(kind, s.FamilyName) > 0).OrderByDescending(s => Score(kind, s.FamilyName)).FirstOrDefault();
+                if (best?.Family is not { } family) continue;
+                var ids = family.GetFamilySymbolIds().ToList();
+                using var t = new Transaction(doc, $"RevitAutomation: {Label(kind)} de la plantilla de Revit");
+                t.Start();
+                ElementTransformUtils.CopyElements(source, ids, doc, Transform.Identity, new CopyPasteOptions());
+                t.Commit();
+                return $"{Label(kind)}: familia «{family.Name}» ({ids.Count} tipos) copiada de la plantilla de Revit «{file}» (contenido de Autodesk " +
+                       "ya instalado en este PC; el nombre es alemán: «Kugelhahn» = válvula de bola). El diámetro se ajusta al del tubo.";
+            }
+            catch { /* esa plantilla no se ha podido abrir: la siguiente */ }
+            finally { try { source?.Close(false); } catch { /* descartada */ } }
+        }
+        return null;
+    }
 
     /// <summary>
     /// Para «Preparar proyecto»: carga en el proyecto la válvula de corte, la llave de escuadra y la bomba de calor si no

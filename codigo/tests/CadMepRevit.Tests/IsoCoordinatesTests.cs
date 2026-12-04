@@ -307,6 +307,9 @@ public static class IsoCoordinatesTests
         s.Line("ELEC_TEXTOS", (box.U - 900, box.V - 700), box);
         s.Text("ELEC_TEXTOS", "CUADRO GENERAL DE MANDO Y PROTECCIÓN", (box.U - 900, box.V - 700), 35);
         s.Text("ELEC_TEXTOS", "IGA 25 A · ID 40 A/30 mA · h=1,80 m", (box.U - 900, box.V - 760), 35);
+        s.Text("ELEC_REFERENCIA", "SALÓN-COMEDOR", P(14.5, 4.5, 0), 80);
+        s.Text("ELEC_REFERENCIA", "COCINA", P(16.5, 3.0, 0), 80);
+        s.Text("ELEC_REFERENCIA", "DORMITORIO", P(13.5, 7.0, 0), 80);
         s.Text("ELEC_TEXTOS", "ISOMÉTRICO DE ELECTRICIDAD - VIVIENDA TIPO C", (at.U - 1000, at.V - 2500), 100);
         var file = s.Save(folder, "isometrico_electricidad.dxf");
 
@@ -326,6 +329,11 @@ public static class IsoCoordinatesTests
         check(oven is { Kind: IsoDeviceKind.Toma, Circuit: "C3" } && panel is { Plan: { } pp } && Math.Abs(pp.X - 13700) < 5 && Math.Abs(pp.Y - 2350) < 5 &&
               Math.Abs(panel.HeightMm - 1800) < 1 && v.PanelData.Any(t => t.Contains("IGA")),
             $"ISO-REV electricidad: la toma del horno (C3) y el cuadro en X=13,7, Y=2,35 a 1,80 m con sus datos ({panel?.Plan})");
+        check(v.Rooms.Count == 3 && v.Devices.First(d => d.Special == "HORNO").RoomName == "COCINA" &&
+              v.Devices.First(d => d.Code == "TC").RoomName == "SALÓN-COMEDOR" && v.Devices.First(d => d.Code == "IX").RoomName == "DORMITORIO" &&
+              v.Rooms.First(r => r.Name == "COCINA").Plan is { } kp && Math.Abs(kp.X - 16500) < 600 && Math.Abs(kp.Y - 3000) < 600,
+            $"ISO-REV electricidad: estancias rotuladas en el suelo y la de cada punto (horno → cocina, «TC SALÓN» → salón, cabecero → dormitorio) " +
+            $"({string.Join("; ", v.Devices.Select(d => $"{d.Code} {d.RoomName}"))})");
         check(v.Devices.First(d => d.Code == "PL").OnCeiling && !v.Devices.First(d => d.Code == "TC").OnCeiling,
             "ISO-REV electricidad: el punto de luz va en el techo y la toma en la pared");
     }

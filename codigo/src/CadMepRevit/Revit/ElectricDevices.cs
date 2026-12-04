@@ -54,10 +54,12 @@ internal sealed class ElectricFamilies
                 Add(1, "LUMINARIA", "LUZ", "LIGHT");
                 break;
             case IsoDeviceKind.Interruptor:
-                if (d.Code == "IC") Add(5, "CONMUTAD", "CONMUTADOR", "3 VIAS", "3-WAY");
-                else if (d.Code == "IX") Add(5, "CRUCE", "CRUZAMIENTO", "4 VIAS", "4-WAY");
+                // En España el conmutado es el «tridireccional» (3-way) de las familias de Autodesk y el de cruce el de
+                // «cuatro direcciones» (4-way); el simple, «unipolar».
+                if (d.Code == "IC") Add(5, "CONMUTAD", "CONMUTADOR", "TRIDIRECCIONAL", "3 VIAS", "3-WAY", "THREE");
+                else if (d.Code == "IX") Add(5, "CRUCE", "CRUZAMIENTO", "CUATRO", "TETRADIRECCIONAL", "4 VIAS", "4-WAY", "FOUR");
                 else if (d.Code is "P" or "PU") Add(5, "PULSADOR", "PUSH");
-                else Add(5, "SIMPLE", "SENCILLO", "UNIPOLAR");
+                else Add(5, "SIMPLE", "SENCILLO", "UNIPOLAR", "SINGLE", "1 VIA");
                 Add(2, "INTERRUPTOR", "SWITCH", "MECANISMO");
                 break;
             case IsoDeviceKind.Toma:
@@ -79,6 +81,18 @@ internal sealed class ElectricFamilies
                 break;
         }
         return k;
+    }
+
+    /// <summary>¿El archivo está en una carpeta de la biblioteca de electricidad, iluminación o telecomunicaciones?</summary>
+    private static bool IsElectricFolder(string file)
+    {
+        // Solo las carpetas por debajo de la biblioteca: «C:\ProgramData» lleva «DATA» y no dice nada de la familia.
+        string n = PipeNetworks.Normalize(Path.GetDirectoryName(file) ?? "");
+        int lib = n.LastIndexOf("LIBRARIES", StringComparison.Ordinal);
+        if (lib >= 0) n = n.Substring(lib + 9);
+        else n = n.Replace("PROGRAMDATA", "");
+        return System.Text.RegularExpressions.Regex.IsMatch(n,
+            @"ELECTRIC|ILUMINA|LIGHTING|LUMINAR|TELECOM|COMUNICACION|DATOS|(?<![A-Z])MEP(?![A-Z])|INSTALACION|ENERGIA|POWER|MECANISMO");
     }
 
     public (FamilySymbol Symbol, string Name, bool Generic)? For(IsoDevice d)
@@ -113,12 +127,19 @@ internal sealed class ElectricFamilies
         // Biblioteca: primero por nombre (las palabras más fuertes), después las genéricas de Revit de su clase.
         if (_library is not null)
         {
+            // Solo archivos de carpetas de electricidad, iluminación o telecomunicaciones (una «placa» o un «cuadro» de
+            // rotulación de otras carpetas no son una toma ni un cuadro eléctrico). Si aun así la familia cargada es de otra
+            // categoría, se quita del proyecto.
             foreach (var word in words.Where(w => w.Weight >= 5).Select(w => w.Word).Distinct())
-                foreach (var file in _library.FindLike(n => PipeNetworks.Normalize(n).Contains(word)).Take(3))
+                foreach (var file in _library.FindLike(n => PipeNetworks.Normalize(n).Contains(word)).Where(IsElectricFolder).Take(3))
                 {
                     var fam = _library.LoadFile(_doc, file, _log);
                     if (fam is null) continue;
-                    if (!cats.Any(c => fam.FamilyCategory?.Id.Value == (long)c)) continue;
+                    if (!cats.Any(c => fam.FamilyCategory?.Id.Value == (long)c))
+                    {
+                        try { _doc.Delete(fam.Id); _log.Add($"Familia «{fam.Name}» quitada: no es de {CategoryLabel(d.Kind)}."); } catch { /* en uso */ }
+                        continue;
+                    }
                     if (Pick(Symbols(), need) is { } loaded) return loaded;
                 }
             var (role, pseudo) = d.Kind switch
@@ -234,13 +255,61 @@ internal sealed class WallFaces
     }
 }
 
+/// <summary>
+/// Líneas de los CAD del proyecto que hacen de muro donde no hay muros de Revit (la arquitectura es un CAD vinculado, o
+/// viene dentro del propio isométrico): la más cercana al punto da la pared y su normal mira hacia la estancia del punto.
+/// </summary>
+internal sealed class CadWallLines
+{
+    private readonly List<(XYZ A, XYZ B)> _lines;
+    private CadWallLines(List<(XYZ A, XYZ B)> lines) => _lines = lines;
+    public int Count => _lines.Count;
+
+    public static CadWallLines Collect(Document doc) => new(CadPlacement.CadLines(doc, 250 / 304.8));
+
+    /// <summary>
+    /// Línea más cercana (en planta) a menos de <paramref name="reachFt"/>: el pie del punto sobre ella, la normal hacia la
+    /// estancia (<paramref name="room"/>, si se sabe; si no, hacia el lado en que está dibujado el punto) y la dirección de la línea.
+    /// </summary>
+    public (XYZ Foot, XYZ Normal, XYZ Along, double DistanceFt, bool Assumed)? Nearest(XYZ p, double reachFt, XYZ? room)
+    {
+        var q = new XYZ(p.X, p.Y, 0);
+        (XYZ A, XYZ B)? best = null;
+        double bestD = reachFt;
+        XYZ? bestFoot = null;
+        foreach (var (a, b) in _lines)
+        {
+            var ab = b - a;
+            double len2 = ab.DotProduct(ab);
+            double t = Math.Max(0, Math.Min(1, (q - a).DotProduct(ab) / len2));
+            var foot = a + ab * t;
+            double d = foot.DistanceTo(q);
+            if (d < bestD) { bestD = d; best = (a, b); bestFoot = foot; }
+        }
+        if (best is not { } line || bestFoot is null) return null;
+        var along = (line.B - line.A).Normalize();
+        var n = new XYZ(-along.Y, along.X, 0);
+        bool assumed = false;
+        if (room is not null && Math.Abs((new XYZ(room.X, room.Y, 0) - bestFoot).DotProduct(n)) > 1e-3)
+        {
+            if ((new XYZ(room.X, room.Y, 0) - bestFoot).DotProduct(n) < 0) n = n.Negate();
+        }
+        else if (Math.Abs((q - bestFoot).DotProduct(n)) > 5 / 304.8)
+        {
+            if ((q - bestFoot).DotProduct(n) < 0) n = n.Negate();
+        }
+        else assumed = true;
+        return (bestFoot, n, along, bestD, assumed);
+    }
+}
+
 /// <summary>Coloca un punto eléctrico: en la cara del muro, en un plano a su altura o en el nivel, lo que Revit admita.</summary>
 internal static class ElectricPlacer
 {
     private static double Ft(double mm) => mm / 304.8;
 
     public static (FamilyInstance? Instance, string How, bool OnWall) Place(Document doc, FamilySymbol symbol, IsoDevice d, XYZ floorPoint, Level level,
-        WallFaces walls, ref View? planeView)
+        WallFaces walls, CadWallLines cadWalls, XYZ? room, ref View? planeView)
     {
         if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
         var placement = symbol.Family?.FamilyPlacementType ?? FamilyPlacementType.Invalid;
@@ -271,11 +340,32 @@ internal static class ElectricPlacer
                 return fi;
             }));
         }
+        // Sin muro de Revit: la línea del CAD más cercana hace de muro; el punto va sobre ella mirando hacia su estancia.
+        else if (!d.OnCeiling && cadWalls.Nearest(at, Ft(CadWallReachMm), room) is { } cad)
+        {
+            var onLine = new XYZ(cad.Foot.X, cad.Foot.Y, at.Z);
+            string toward = d.RoomName is { } r ? $"mirando hacia {r}" : cad.Assumed ? "mirando a un lado supuesto (SUPUESTO)" : "mirando hacia el lado en que está dibujado";
+            string how = $"en la línea de muro del CAD (a {cad.DistanceFt * 304.8:0} mm del punto del isométrico), {toward}";
+            if (placement == FamilyPlacementType.WorkPlaneBased)
+                attempts.Add((how, true, () =>
+                {
+                    var plane = VerticalPlane(doc, level, onLine, cad.Normal, ref view);
+                    return doc.Create.NewFamilyInstance(plane, onLine, cad.Along, symbol);
+                }));
+            attempts.Add((how + ", en el nivel con su altura", true, () =>
+            {
+                var fi = doc.Create.NewFamilyInstance(new XYZ(onLine.X, onLine.Y, level.ProjectElevation), symbol, level, StructuralType.NonStructural);
+                SetElevation(fi, Ft(d.HeightMm));
+                FaceTo(doc, fi, cad.Normal);
+                return fi;
+            }));
+        }
         if (placement == FamilyPlacementType.WorkPlaneBased)
             attempts.Add((d.OnCeiling ? "en un plano horizontal a su altura, mirando hacia abajo" : "sin muro cerca: en un plano vertical a su altura (SUPUESTO)", false, () =>
             {
-                var plane = d.OnCeiling ? HorizontalPlane(doc, level, at, ref view) : VerticalPlane(doc, level, at, ref view);
-                return doc.Create.NewFamilyInstance(plane, at, XYZ.BasisX, symbol);
+                var normal = room is null ? XYZ.BasisY : new XYZ(room.X - at.X, room.Y - at.Y, 0) is { } v && v.GetLength() > 1e-6 ? v.Normalize() : XYZ.BasisY;
+                var plane = d.OnCeiling ? HorizontalPlane(doc, level, at, ref view) : VerticalPlane(doc, level, at, normal, ref view);
+                return doc.Create.NewFamilyInstance(plane, at, d.OnCeiling ? XYZ.BasisX : XYZ.BasisZ.CrossProduct(normal), symbol);
             }));
         attempts.Add((d.OnCeiling ? "en el nivel, con su altura" : "sin muro cerca: en el nivel con su altura (SUPUESTO)", false, () =>
         {
@@ -309,6 +399,40 @@ internal static class ElectricPlacer
     }
 
     private const double IsoElectricCommandReach = CadMepRevit.Commands.IsoElectricCommand.WallReachMm;
+    /// <summary>Distancia máxima del punto a una línea del CAD para tomarla como su muro (mm).</summary>
+    private const double CadWallReachMm = 350;
+
+    /// <summary>
+    /// Caja genérica (modelo genérico) para un punto sin familia: en su sitio y a su altura, con el frente hacia la
+    /// estancia si hay muro cerca. Cuadro 450 mm, luminaria 250 mm, el resto 90 mm. El rótulo va en Comentarios.
+    /// </summary>
+    public static Element? Marker(Document doc, IsoDevice d, XYZ floorPoint, Level level, WallFaces walls)
+    {
+        try
+        {
+            var at = new XYZ(floorPoint.X, floorPoint.Y, level.ProjectElevation + Ft(d.HeightMm));
+            var face = d.OnCeiling ? null : walls.Nearest(at, Ft(IsoElectricCommandReach));
+            var n = face?.Normal ?? XYZ.BasisY;
+            var center = face is { } f ? new XYZ(f.OnFace.X, f.OnFace.Y, at.Z) : at;
+            double side = Ft(d.Kind switch { IsoDeviceKind.Cuadro => 450, IsoDeviceKind.Luminaria => 250, _ => 90 }) / 2;
+            double depth = Ft(d.Kind == IsoDeviceKind.Cuadro ? 120 : 50);
+            var w = XYZ.BasisZ.CrossProduct(new XYZ(n.X, n.Y, 0).Normalize());
+            var up = d.OnCeiling ? w.CrossProduct(XYZ.BasisZ) : XYZ.BasisZ;
+            var normal = d.OnCeiling ? XYZ.BasisZ.Negate() : new XYZ(n.X, n.Y, 0).Normalize();
+            var c = new[] { center - w * side - up * side, center + w * side - up * side, center + w * side + up * side, center - w * side + up * side };
+            var loop = new CurveLoop();
+            for (int i = 0; i < 4; i++) loop.Append(Line.CreateBound(c[i], c[(i + 1) % 4]));
+            var solid = GeometryCreationUtilities.CreateExtrusionGeometry(new List<CurveLoop> { loop }, normal, depth);
+            var ds = DirectShape.CreateElement(doc, new ElementId(BuiltInCategory.OST_GenericModel));
+            ds.ApplicationId = "CadMepRevit";
+            ds.ApplicationDataId = "ISO-REV · " + d.Label;
+            ds.SetShape(new GeometryObject[] { solid });
+            string text = (d.Circuit is null ? "" : d.Circuit + " · ") + d.Text + " (sin familia: caja genérica)";
+            if (ds.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS) is { IsReadOnly: false } cm) cm.Set(text);
+            return ds;
+        }
+        catch { return null; }
+    }
 
     /// <summary>Circuito y rótulo en Comentarios, y el circuito en un parámetro «Circuito» de la familia si lo tiene.</summary>
     public static void WriteCircuit(FamilyInstance fi, IsoDevice d)
@@ -357,12 +481,18 @@ internal static class ElectricPlacer
         return rp.GetReference();
     }
 
-    /// <summary>Plano de referencia vertical por el punto (para una familia de pared sin muro cerca).</summary>
-    private static Reference VerticalPlane(Document doc, Level level, XYZ at, ref View? view)
+    /// <summary>
+    /// Plano de referencia vertical por el punto con su cara mirando a <paramref name="normal"/> (la estancia): las familias
+    /// basadas en cara colocadas en él miran hacia ahí.
+    /// </summary>
+    private static Reference VerticalPlane(Document doc, Level level, XYZ at, XYZ normal, ref View? view)
     {
         var v = PlaneView(doc, level, ref view);
-        var half = XYZ.BasisX.Multiply(Ft(500));
-        var rp = doc.Create.NewReferencePlane(at - half, at + half, XYZ.BasisZ, v);
+        var n = new XYZ(normal.X, normal.Y, 0);
+        n = n.GetLength() > 1e-6 ? n.Normalize() : XYZ.BasisY;
+        // Normal del plano = (libre − burbuja) × corte = (Z × n) × Z = n.
+        var along = XYZ.BasisZ.CrossProduct(n).Multiply(Ft(500));
+        var rp = doc.Create.NewReferencePlane(at - along, at + along, XYZ.BasisZ, v);
         return rp.GetReference();
     }
 }

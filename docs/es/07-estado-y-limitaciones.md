@@ -9,7 +9,7 @@ Estado a **25-11-2026** (versión 1.0.0).
 | Comprobación | Resultado | Dónde |
 |---|---|---|
 | Compilación de RevitAutomation + CAD-REV para Revit 2023, 2024, 2025, 2026 y 2027 contra la API de cada versión | 0 errores, 0 avisos | Fuera de Revit |
-| Pruebas del motor (`CadMepRevit.Tests`) | 645 superadas, 0 fallidas (04-12-2026) | Fuera de Revit |
+| Pruebas del motor (`CadMepRevit.Tests`) | 646 superadas, 0 fallidas (04-12-2026) | Fuera de Revit |
 | ISO-REV con rejilla de coordenadas: isométricos reales de saneamiento, fontanería y electricidad de 3 viviendas tipo, comparados con sus planos de planta | Las 9 rejillas leídas (±0,5 mm). Saneamiento: bajantes y aparatos a 0–4 cm de los del plano de planta. Fontanería: agua fría y caliente separadas (100 mm), tomas de las dos, 1 choque listado. Electricidad: 48–54 puntos por vivienda con circuito y altura; encajados por puntos sobre el plano de electricidad (giros de 58–90°, 25–32 mecanismos a menos de 10 cm). En Revit, pendiente | Fuera de Revit (03-12-2026) |
 | ISO-REV › Tuberías con un isométrico real de saneamiento de 3 viviendas tipo | Las 3 viviendas leídas en 3D: 21–23 tramos, 6 aparatos a su altura «h=», llegada a la bajante a −0,45, pendientes 2 %, Ø40–Ø110, dos bajantes en una de ellas; 10–13 codos y 3–5 tes por vivienda. En Revit, pendiente | Fuera de Revit (02-12-2026) |
 | Plano real de tuberías frigoríficas pegado como bloque (cubierta con 16 unidades exteriores) con el botón Tuberías | Antes «no hay nada que modele»; ahora 55 tramos y 39 codos con la medida de sus rótulos «3/8:5/8» y las 16 unidades exteriores. En Revit, pendiente | Fuera de Revit (30-11-2026) |

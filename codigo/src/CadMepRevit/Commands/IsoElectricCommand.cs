@@ -97,13 +97,16 @@ public class IsoElectricCommand : IExternalCommand
 
         // 3 · Dónde va cada punto (pies del proyecto, en el suelo del nivel).
         var where = new List<XYZ>();
+        var rooms = new List<XYZ?>();
         string placementNote;
         if (view.Grid is not null && view.Devices.All(d => d.Plan is not null))
         {
             var samples = view.Devices.Select(d => (d.Plan!.Value.X / 304.8, d.Plan!.Value.Y / 304.8)).ToList();
-            var (cad, cadNote) = CadPlacement.FindByCoordinates(doc, samples, fitByPoints: true);
+            var (cad, cadNote) = CadPlacement.FindByCoordinates(doc, samples, fitByPoints: true, excludeFile: path);
             var t = cad ?? Transform.Identity;
             foreach (var (x, y) in samples) { var q = t.OfPoint(new XYZ(x, y, 0)); where.Add(new XYZ(q.X, q.Y, level.ProjectElevation)); }
+            foreach (var d in view.Devices)
+                rooms.Add(d.RoomPlan is { } rp && t.OfPoint(new XYZ(rp.X / 304.8, rp.Y / 304.8, 0)) is { } rq ? new XYZ(rq.X, rq.Y, level.ProjectElevation) : null);
             placementNote = cad is not null
                 ? $"Colocado por las coordenadas del isométrico ({view.Grid.Describe()}), {cadNote}."
                 : $"Colocado por las coordenadas del isométrico ({view.Grid.Describe()}) tomadas como coordenadas del proyecto (origen interno de Revit): {cadNote}. " +
@@ -119,7 +122,10 @@ public class IsoElectricCommand : IExternalCommand
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             foreach (var d in view.Devices)
+            {
                 where.Add(new XYZ(click.X + d.Local.X / 304.8, click.Y + d.Local.Y / 304.8, level.ProjectElevation));
+                rooms.Add(d.RoomLocal is { } rl ? new XYZ(click.X + rl.X / 304.8, click.Y + rl.Y / 304.8, level.ProjectElevation) : null);
+            }
             placementNote = $"El isométrico no tiene rejilla de coordenadas: {view.AnchorName} va donde se ha hecho clic y el resto respecto a él " +
                             "(muévalo y gírelo después si hace falta).";
         }
@@ -127,15 +133,45 @@ public class IsoElectricCommand : IExternalCommand
         log.AppendLine("  " + placementNote);
         log.AppendLine();
 
-        // 4 · Familias y colocación.
+        // 4 · Si al proyecto le faltan familias eléctricas, se ofrece «Preparar proyecto» (la plantilla Sistemas trae tomas y
+        //     luminarias; no trae interruptores ni cuadros).
+        var lacking = new[] { IsoDeviceKind.Toma, IsoDeviceKind.Luminaria, IsoDeviceKind.Interruptor, IsoDeviceKind.Cuadro }
+            .Where(k => view.Devices.Any(d => d.Kind == k) &&
+                        !new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol)).WherePasses(new ElementMulticategoryFilter(ElectricFamilies.Categories(k))).Any())
+            .Select(ElectricFamilies.CategoryLabel).ToList();
+        if (lacking.Count > 0)
+        {
+            var td = new TaskDialog(Title)
+            {
+                MainIcon = TaskDialogIcon.TaskDialogIconInformation,
+                MainInstruction = "Al proyecto le faltan familias eléctricas.",
+                MainContent = "No hay ninguna familia de: " + string.Join(", ", lacking) + ".\n\n«Preparar proyecto» copia de la plantilla Sistemas de Revit las " +
+                              "tomas y luminarias que trae (no trae interruptores ni cuadros). Lo que siga sin familia se coloca como caja genérica en su sitio.",
+                CommonButtons = TaskDialogCommonButtons.Cancel
+            };
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink1, "Preparar el proyecto ahora y seguir", "Se deshace aparte con Ctrl+Z.");
+            td.AddCommandLink(TaskDialogCommandLinkId.CommandLink2, "Seguir sin preparar", "Lo que no tenga familia queda como caja genérica.");
+            var answer = td.Show();
+            if (answer == TaskDialogResult.Cancel || answer == TaskDialogResult.Close) return Result.Cancelled;
+            if (answer == TaskDialogResult.CommandLink1)
+            {
+                var (outcome, reportPath) = ProjectPreparer.RunWithReport(doc);
+                log.AppendLine(outcome.Done ? $"Proyecto preparado antes de colocar: {outcome.Added.Count} elementos añadidos (ver {reportPath})."
+                                            : "No se pudo preparar el proyecto: " + string.Join(" ", outcome.Problems));
+            }
+            else log.AppendLine("Faltaban familias de " + string.Join(", ", lacking) + "; se siguió sin «Preparar proyecto».");
+        }
+
+        // 5 · Familias y colocación.
         FamilyLibrary? library = null;
         var libraryLog = new List<string>();
         try { library = FamilyLibrary.Open(commandData.Application.Application.VersionNumber, Array.Empty<string>()); }
         catch (Exception ex) { libraryLog.Add("Biblioteca de familias no disponible: " + ex.Message); }
         var walls = WallFaces.Collect(doc);
+        var cadWalls = CadWallLines.Collect(doc);
         var created = new List<ElementId>();
         var lines = new List<string>();
-        int failed = 0, onWall = 0, withoutWall = 0;
+        int failed = 0, onWall = 0, withoutWall = 0, markers = 0;
         var buildReport = new BuildReport();
         using var group = new TransactionGroup(doc, Title);
         group.Start();
@@ -154,24 +190,30 @@ public class IsoElectricCommand : IExternalCommand
                 string head = $"{d.Label} · {d.Circuit ?? "sin circuito"} · h {d.HeightMm:0} mm" +
                               (d.Plan is { } pp ? $" · X={pp.X / 1000:0.###}, Y={pp.Y / 1000:0.###} m" : "");
                 var symbol = chooser.For(d);
-                if (symbol is null)
+                // Sin familia (o si Revit no la admite ahí): una caja genérica en su sitio y a su altura, para que se vea y se
+                // pueda sustituir después; marcada SUPUESTO en el informe y con el rótulo en Comentarios.
+                string? why = symbol is null ? $"no hay ninguna familia de {ElectricFamilies.CategoryLabel(d.Kind)} en el proyecto ni en la biblioteca" : null;
+                FamilyInstance? instance = null;
+                string how = "";
+                bool wall = false;
+                if (symbol is not null)
                 {
-                    failed++;
-                    lines.Add($"  NO COLOCADO {head}: no hay ninguna familia de {ElectricFamilies.CategoryLabel(d.Kind)} en el proyecto ni en la biblioteca. " +
-                              "Cargue una (Insertar › Cargar familia) y repita.");
-                    continue;
+                    (instance, how, wall) = ElectricPlacer.Place(doc, symbol.Value.Symbol, d, where[i], level, walls, cadWalls, rooms[i], ref planeView);
+                    if (instance is null) why = $"Revit no admite la familia «{symbol.Value.Name}» ahí ({how})";
                 }
-                var (instance, how, wall) = ElectricPlacer.Place(doc, symbol.Value.Symbol, d, where[i], level, walls, ref planeView);
                 if (instance is null)
                 {
-                    failed++;
-                    lines.Add($"  NO COLOCADO {head}: Revit no admite la familia «{symbol.Value.Name}» ahí ({how}).");
+                    var marker = ElectricPlacer.Marker(doc, d, where[i], level, walls);
+                    if (marker is null) { failed++; lines.Add($"  NO COLOCADO {head}: {why}."); continue; }
+                    markers++;
+                    created.Add(marker.Id);
+                    lines.Add($"  {head} → CAJA GENÉRICA (SUPUESTO): {why}. Cargue una familia de {ElectricFamilies.CategoryLabel(d.Kind)} y sustitúyala.");
                     continue;
                 }
                 if (wall) onWall++; else if (!d.OnCeiling) withoutWall++;
                 created.Add(instance.Id);
                 ElectricPlacer.WriteCircuit(instance, d);
-                lines.Add($"  {head} → «{symbol.Value.Name}»{(symbol.Value.Generic ? " (genérica: SUPUESTO)" : "")}, {how}.");
+                lines.Add($"  {head} → «{symbol?.Name}»{(symbol?.Generic == true ? " (genérica: SUPUESTO)" : "")}, {how}.");
             }
             tx.Commit();
             if (created.Count == 0) group.RollBack(); else group.Assimilate();
@@ -187,7 +229,7 @@ public class IsoElectricCommand : IExternalCommand
         log.AppendLine("FAMILIAS");
         foreach (var l in libraryLog.Distinct()) log.AppendLine("  " + l);
         log.AppendLine();
-        log.AppendLine($"PUNTOS ({created.Count} colocados, {failed} sin colocar; {onWall} en la cara de un muro, {withoutWall} de pared sin muro cerca: SUPUESTO, revíselos)");
+        log.AppendLine($"PUNTOS ({created.Count} colocados, {markers} de ellos como caja genérica por falta de familia, {failed} sin colocar; {onWall} en la cara de un muro, {withoutWall} de pared sin muro cerca: SUPUESTO, revíselos)");
         foreach (var l in lines) log.AppendLine(l);
         foreach (var p in buildReport.Problems.Take(20)) log.AppendLine("  " + p);
 
@@ -197,6 +239,7 @@ public class IsoElectricCommand : IExternalCommand
         string file = SaveReport(log.ToString());
         Messages.Info($"«{view.Title}»: {created.Count} de {view.Devices.Count} puntos colocados, que quedan seleccionados.",
             placementNote + "\n" +
+            (markers > 0 ? $"{markers} sin familia en el proyecto: quedan como cajas genéricas en su sitio (cargue tomas, interruptores, luminarias y cuadro, o pulse «Preparar proyecto», y repita). " : "") +
             (failed > 0 ? $"{failed} sin colocar: vea el informe. " : "") +
             (withoutWall > 0 ? $"{withoutWall} de pared no tenían muro a menos de {WallReachMm:0} mm: quedan sueltos a su altura. " : "") +
             "Si hiciera falta encajarlo: Desplazar (DE) " + (wheel ? "y Ctrl + rueda para girar" : "y Girar (GI)") + ", sin deseleccionar. " +

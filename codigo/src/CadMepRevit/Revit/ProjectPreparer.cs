@@ -270,6 +270,17 @@ public static class ProjectPreparer
                 }
             }
 
+            // 3c · Si sigue sin válvula de corte, la válvula de bola de la plantilla alemana de Revit (si está instalada).
+            try
+            {
+                if (IsoPartFamilies.CopyFromTemplates(doc, IsoPartKind.ValvulaCorte) is { } copied)
+                {
+                    outcome.FittingsLog.Add(copied);
+                    outcome.Problems.RemoveAll(p => p.Contains(IsoPartFamilies.Label(IsoPartKind.ValvulaCorte)));
+                }
+            }
+            catch (Exception ex) { outcome.Problems.Add("No se pudo copiar la válvula de la plantilla de Revit: " + ex.Message); }
+
             // 4 · Uniones de los tipos del proyecto que no las tengan (con lo que ya hay cargado, incluido lo copiado).
             using (var t = new Transaction(doc, "Preparar proyecto: uniones de los tipos"))
             {

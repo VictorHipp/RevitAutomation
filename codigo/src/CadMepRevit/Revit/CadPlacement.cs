@@ -157,21 +157,26 @@ public static class CadPlacement
     /// </list>
     /// Si nada casa, null: se usan las coordenadas como las del proyecto (origen interno de Revit).
     /// </summary>
-    public static (Transform? T, string Note) FindByCoordinates(Document doc, IReadOnlyList<(double X, double Y)> planFt, bool fitByPoints = false)
+    public static (Transform? T, string Note) FindByCoordinates(Document doc, IReadOnlyList<(double X, double Y)> planFt, bool fitByPoints = false,
+        string? excludeFile = null)
     {
         if (planFt.Count == 0) return (null, "sin puntos que comprobar");
+        // El propio isométrico vinculado no sirve para situarlo: sus rejillas y líneas casan con cualquier punto.
+        string? excluded = excludeFile is null ? null : Path.GetFileName(excludeFile);
         var cads = new List<(ImportInstance Ii, string Name, List<(double X, double Y)> Vertices, List<(double X, double Y)> Inserts)>();
         try
         {
             foreach (var ii in new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>())
             {
+                if (excluded is not null && string.Equals(doc.GetElement(ii.GetTypeId())?.Name, excluded, StringComparison.OrdinalIgnoreCase)) continue;
                 var (vertices, inserts) = CadPoints(doc, ii);
                 if (vertices.Count + inserts.Count > 0)
                     cads.Add((ii, $"'{doc.GetElement(ii.GetTypeId())?.Name ?? "CAD"}' ({(ii.IsLinked ? "vinculado" : "importado")})", vertices, inserts));
             }
         }
         catch (Exception ex) { return (null, $"no se pudieron leer los CAD del proyecto ({ex.Message})"); }
-        if (cads.Count == 0) return (null, "no hay ningún CAD vinculado ni importado en el proyecto con el que comprobarlo");
+        if (cads.Count == 0) return (null, "no hay ningún CAD vinculado ni importado en el proyecto con el que comprobarlo" +
+                                         (excluded is null ? "" : $" (aparte del propio isométrico «{excluded}», que no sirve)"));
         int need = Math.Max(3, (int)Math.Ceiling(0.4 * planFt.Count));
 
         // 1 · Coordenadas del proyecto: caen sobre el CAD tal como está colocado.
@@ -238,6 +243,46 @@ public static class CadPlacement
         return (fx.T, $"{direct}; encajado por puntos sobre {fx.Name}: las coordenadas del isométrico están " +
                       (Math.Min(deg, 360 - deg) < 0.05 ? "desplazadas" : $"giradas {deg:0.#}° y desplazadas") + " respecto a él; " +
                       $"{fx.Fit.Hits} de {fx.Fit.Tried} puntos caen a menos de 10 cm de sus bloques (error mediano {fx.Fit.MedianError * 304.8:0} mm). Compruébelo");
+    }
+
+    /// <summary>
+    /// Líneas rectas de todos los CAD del proyecto (pies, en planta), de al menos <paramref name="minFt"/>: sirven de muro
+    /// donde no hay muros de Revit (la arquitectura es un CAD vinculado). Incluye las de dentro de los bloques.
+    /// </summary>
+    internal static List<(XYZ A, XYZ B)> CadLines(Document doc, double minFt)
+    {
+        var lines = new List<(XYZ A, XYZ B)>();
+        void Add(XYZ a, XYZ b)
+        {
+            var p = new XYZ(a.X, a.Y, 0); var q = new XYZ(b.X, b.Y, 0);
+            if (p.DistanceTo(q) >= minFt) lines.Add((p, q));
+        }
+        void Walk(GeometryElement? g, Transform parent)
+        {
+            if (g is null) return;
+            foreach (var o in g)
+            {
+                if (o is Line l && l.IsBound) Add(parent.OfPoint(l.GetEndPoint(0)), parent.OfPoint(l.GetEndPoint(1)));
+                else if (o is PolyLine pl)
+                {
+                    var pts = pl.GetCoordinates();
+                    for (int i = 0; i + 1 < pts.Count; i++) Add(parent.OfPoint(pts[i]), parent.OfPoint(pts[i + 1]));
+                }
+                else if (o is GeometryInstance gi) Walk(gi.GetSymbolGeometry(), parent.Multiply(gi.Transform));
+            }
+        }
+        try
+        {
+            foreach (var ii in new FilteredElementCollector(doc).OfClass(typeof(ImportInstance)).Cast<ImportInstance>())
+            {
+                int before = lines.Count;
+                Walk(ii.get_Geometry(new Options()), Transform.Identity);
+                if (lines.Count == before && ii.OwnerViewId != ElementId.InvalidElementId && doc.GetElement(ii.OwnerViewId) is View view)
+                    Walk(ii.get_Geometry(new Options { View = view }), Transform.Identity);
+            }
+        }
+        catch { /* sin geometría de CAD: no hay líneas de muro */ }
+        return lines;
     }
 
     /// <summary>Vértices e inserciones del CAD en el proyecto (pies), también para vínculos de una sola vista.</summary>

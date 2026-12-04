@@ -15,7 +15,8 @@ public enum IsoDeviceKind { Luminaria, Interruptor, Toma, Datos, Cuadro, Otro }
 /// <param name="OnCeiling">Va en el techo (punto de luz, downlight); si no, en la pared más cercana.</param>
 /// <param name="Special">Toma de un aparato concreto (horno, placa, lavadora…): se busca su familia; si no, toma genérica.</param>
 public sealed record IsoDevice(string Code, string Room, string? Circuit, double HeightMm, IsoDeviceKind Kind, bool OnCeiling, string? Special,
-    P3 Local, (double X, double Y)? Plan, string Text, bool HeightFromDrawing)
+    P3 Local, (double X, double Y)? Plan, string Text, bool HeightFromDrawing, string? RoomName = null, P3? RoomLocal = null,
+    (double X, double Y)? RoomPlan = null)
 {
     public string Label => (Code + " " + Room).Trim();
 }
@@ -35,6 +36,11 @@ public sealed class IsoElectricView
     public (double X, double Y) PaperOrigin { get; internal set; }
     public double UnitToMm { get; internal set; } = 1;
     public string AnchorName { get; internal set; } = "";
+    /// <summary>
+    /// Estancias rotuladas en el suelo del isométrico («COCINA», «SALÓN-COMEDOR»…): su punto local (mm) y, con rejilla, sus
+    /// coordenadas de la planta (mm). Dicen hacia qué lado del muro mira cada toma o mecanismo.
+    /// </summary>
+    public List<(string Name, P3 Local, (double X, double Y)? Plan)> Rooms { get; } = new();
     /// <summary>Pie de cada punto en el papel (mismo orden que <see cref="Devices"/>).</summary>
     internal List<(double X, double Y)> FloorPaper { get; } = new();
 }
@@ -254,6 +260,23 @@ public static class IsoElectricReader
             }
             var pts = view.FloorPaper;
             view.DrawingBox = (pts.Min(p => p.X), pts.Min(p => p.Y), pts.Max(p => p.X), pts.Max(p => p.Y));
+            // Estancias: textos de nombre de estancia escritos en el suelo, dentro del isométrico.
+            double margin = 2000 / k;
+            foreach (var t in drawing.Texts.Where(t => RoomWords.IsMatch(PipeNetworks.Normalize(t.Value)) && ParseHeight(t.Value) is null &&
+                                                       !Title.IsMatch(t.Value) && !t.Value.Contains('·') &&
+                                                       t.Center.X >= view.DrawingBox.MinX - margin && t.Center.X <= view.DrawingBox.MaxX + margin &&
+                                                       t.Center.Y >= view.DrawingBox.MinY - margin && t.Center.Y <= view.DrawingBox.MaxY + margin))
+            {
+                var c = (t.Center.X, t.Center.Y);
+                var lifted = IsometricReader.Lift(c.Item1, c.Item2, 0);
+                view.Rooms.Add((Clean(t.Value), new P3((lifted.X - o.X) * k, (lifted.Y - o.Y) * k, 0), PlanOf(view.Grid, c)));
+            }
+            for (int i = 0; i < view.Devices.Count; i++)
+                if (RoomOfDevice(view.Devices[i], view.Rooms) is { } room)
+                    view.Devices[i] = view.Devices[i] with { RoomName = room.Name, RoomLocal = room.Local, RoomPlan = room.Plan };
+            if (view.Rooms.Count > 0)
+                view.Notes.Add($"Estancias rotuladas: {string.Join(", ", view.Rooms.Select(r => r.Name))}. Cada toma y mecanismo mira hacia la suya " +
+                               $"({view.Devices.Count(d => d.RoomName is not null)} de {view.Devices.Count} con estancia por su rótulo).");
             if (view.Grid is not null)
                 view.Notes.Add($"Situación por la {view.Grid.Describe()}.");
             int other = view.Devices.Count(d => d.Kind == IsoDeviceKind.Otro);
@@ -304,6 +327,37 @@ public static class IsoElectricReader
             else merged.Add(p);
         }
         return merged;
+    }
+
+    private static readonly Regex RoomWords = new(@"(?<![A-Z])(SALON|COMEDOR|COCINA|DORMITORIO|HABITACION|BANO|ASEO|VESTIBULO|RECIBIDOR|PASILLO|DISTRIBUIDOR|TERRAZA|" +
+                                                  @"LAVADERO|TENDEDERO|ESTUDIO|DESPACHO|VESTIDOR|GALERIA|BALCON|ENTRADA|HALL|LIVING|KITCHEN|BEDROOM|BATHROOM)(?![A-Z])");
+
+    /// <summary>
+    /// Estancia de un punto por su rótulo: «TC SALÓN TV» → la que se llama SALÓN…; «DORMITORIO 1 TV» → DORMITORIO 1; las tomas de
+    /// cocina (horno, placa, encimera, campana, frigorífico, lavavajillas, lavadora) → COCINA (la lavadora, al LAVADERO si lo hay).
+    /// null si el rótulo no la dice (se usa el lado en que está dibujado o la estancia más cercana).
+    /// </summary>
+    public static (string Name, P3 Local, (double X, double Y)? Plan)? RoomOfDevice(IsoDevice d, IReadOnlyList<(string Name, P3 Local, (double X, double Y)? Plan)> rooms)
+    {
+        if (rooms.Count == 0) return null;
+        string text = PipeNetworks.Normalize(d.Room + " " + (d.Special ?? ""));
+        var named = rooms.Select(r => (Room: r, N: PipeNetworks.Normalize(r.Name))).ToList();
+        if (d.Special is { } sp)
+        {
+            string target = sp is "LAVADORA" or "SECADORA" && named.Any(r => Regex.IsMatch(r.N, "LAVADERO|TENDEDERO|GALERIA")) ? "LAVADERO|TENDEDERO|GALERIA"
+                : Regex.IsMatch(sp, "ENCIMERA|FRIGORIFICO|HORNO|PLACA|VITROCERAMICA|CAMPANA|LAVAVAJILLAS|LAVADORA|SECADORA|MICROONDAS|EXTRACTOR") ? "COCINA" : "";
+            if (target.Length > 0 && named.FirstOrDefault(r => Regex.IsMatch(r.N, target)) is { Room.Name: not null } k) return k.Room;
+        }
+        // Cabecero o mesilla: el dormitorio más cercano.
+        if (Regex.IsMatch(text, "CABECERO|MESILLA") &&
+            named.Where(r => Regex.IsMatch(r.N, "DORMITORIO|HABITACION|BEDROOM")).OrderBy(r => r.Room.Local.DistanceTo(new P3(d.Local.X, d.Local.Y, 0)))
+                .FirstOrDefault() is { Room.Name: not null } bed) return bed.Room;
+        // El nombre de estancia más largo que aparece entero en el rótulo («DORMITORIO 1»), o una palabra del rótulo en él.
+        var whole = named.Where(r => text.Contains(r.N)).OrderByDescending(r => r.N.Length).FirstOrDefault();
+        if (whole.Room.Name is not null) return whole.Room;
+        foreach (var word in text.Split(new[] { ' ', '-' }, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 4))
+            if (named.FirstOrDefault(r => Regex.IsMatch(r.N, $@"(?<![A-Z]){Regex.Escape(word)}(?![A-Z])")) is { Room.Name: not null } m) return m.Room;
+        return null;
     }
 
     private static (double X, double Y)? PlanOf(IsoGrid? grid, (double X, double Y) floor)

@@ -124,6 +124,14 @@ No se pide clic ni se usa el giro inicial. La red queda seleccionada para moverl
   - el circuito también en cualquier parámetro de texto editable llamado «Circuito…».
 - Un TransactionGroup. Lo creado queda seleccionado, con Ctrl + rueda para girar. Informe en `ultimo_informe_isometrico_electricidad.txt`.
 - No se modelan tubos ni canalizaciones: el isométrico no los dibuja.
+- **Prueba en Revit (04-12-2026, una de las viviendas) y correcciones.**
+  - Sin familias eléctricas no se colocaba nada: ahora se ofrece «Preparar proyecto» y lo que siga sin familia es una caja genérica (`ElectricPlacer.Marker`).
+  - La posición se comparaba con el propio isométrico vinculado: ahora se excluye (`FindByCoordinates(excludeFile)`).
+  - La biblioteca cargaba familias de otras carpetas porque «ProgramData» contiene «DATA»: ahora solo cuenta la ruta por debajo de «Libraries».
+  - El plano de arquitectura que va dentro del isométrico está en las mismas coordenadas que su rejilla (bloque a escala 1000), así que con el isométrico vinculado en su sitio los puntos caen sobre sus muros. Pero no hay muros de Revit, y los puntos quedaban todos mirando al mismo lado; los de la cocina, sobre la línea del muro entre la cocina y el dormitorio 2, parecían del dormitorio.
+  - Ahora: estancias rotuladas en el suelo del isométrico (`IsoElectricView.Rooms`) y la de cada punto (`IsoElectricReader.RoomOfDevice`); la línea del CAD más cercana (≤ 350 mm, `CadPlacement.CadLines`, `CadWallLines`) hace de muro, el punto va sobre ella y el plano vertical de la familia mira hacia su estancia.
+  - En esa vivienda: 34 de 51 puntos con estancia por su rótulo; todas las tomas de la cocina, a la cocina.
+  - Interruptores: tipo unipolar, tridireccional o de cuatro direcciones según I, IC o IX.
 
 ## 4b. Válvulas, llaves de escuadra y bomba de calor (04-12-2026)
 
@@ -153,6 +161,7 @@ Decisiones del usuario:
   3. en la biblioteca.
 - `Harvest` (sin transacción abierta) guarda en la caché las que tenga cada proyecto o la plantilla. Basta con cargarlas una vez desde Insertar › Cargar familia de Autodesk.
 - «Preparar proyecto» guarda en la caché, carga lo que falte y, si no hay, dice cómo conseguirlo.
+- **Plantillas de Revit** (revisadas las 626 instaladas, 2023–2027, todos los idiomas, descomprimiendo sus bloques internos): en las españolas no hay ninguna válvula de corte, llave de escuadra ni bomba de calor (solo la válvula de descarga del inodoro). La única válvula de corte está en la alemana «BIM_Gebaudetechnik» (2025 y 2027): «Kugelhahn DN 10 - 50 - Gewinde» (válvula de bola). `IsoPartFamilies.CopyFromTemplates` la copia de ahí (esta versión o anteriores, cualquier unidad) si el proyecto y la caché no tienen ninguna; lo hacen «Preparar proyecto» y ISO-REV (dentro de su grupo). Inglesa: válvula de seguridad por temperatura; francesa: válvula de saneamiento PVC; italiana y checa: válvula del inodoro; ninguna sirve.
 
 **Colocación** (`Revit/IsoPartsPlacer.cs`, `MepBuilder.IsoParts.cs`), después de la tubería de cada nivel, en su transacción dentro del mismo grupo:
 - **Válvula**: `InsertAccessory` de CAD-REV (orientar, ajustar al Ø, cortar, conectar); si no se puede, queda suelta y el informe lo dice.
