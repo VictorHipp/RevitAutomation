@@ -149,6 +149,12 @@ public class IsometricCommand : IExternalCommand
         }
         var anchor = placement.Origin;
 
+        // Válvulas, llaves de escuadra y bombas de calor que tenga ya el proyecto: a la caché de este PC (fuera de toda
+        // transacción), para cargarlas solas en otros proyectos; y la biblioteca de familias para buscarlas si faltan.
+        foreach (var h in IsoPartFamilies.Harvest(doc)) log.AppendLine("  " + h);
+        FamilyLibrary? library = null;
+        try { library = FamilyLibrary.Open(commandData.Application.Application.VersionNumber, Array.Empty<string>()); } catch { library = null; }
+
         int failures = 0;
         var created = new List<ElementId>();
         long lastIdBefore = LastMepId(doc);
@@ -171,8 +177,13 @@ public class IsometricCommand : IExternalCommand
                     : $"NIVEL {level.Name} · {anchorName} en ({anchor.X * 304.8:0}, {anchor.Y * 304.8:0}) mm, giro inicial {rotation:0}°");
                 if (storey is null && view.HasStack)
                     log.AppendLine("  SUPUESTO: no hay nivel encima a una distancia normal: el trozo de bajante mide 3000 mm.");
+                long levelStart = LastMepId(doc);
                 var (report, notes) = ModelFromCadCommand.BuildFromIsometric(commandData.Application.Application.VersionNumber, doc, view, pipes, level, placement, path);
                 foreach (var n in notes.Where(n => !string.IsNullOrWhiteSpace(n))) log.AppendLine("  " + n.Replace("\n", "\n  "));
+                // Válvulas de corte, caja de la llave general, llaves de escuadra en las tomas y bomba de calor.
+                var partsLog = new List<string>();
+                IsoPartsPlacer.Place(doc, level, view, placement, library, levelStart, partsLog);
+                foreach (var n in partsLog) log.AppendLine("  " + n);
                 if (report is null || report.Status != TransactionStatus.Committed) failures++;
                 log.AppendLine();
             }

@@ -186,6 +186,10 @@ public static class ProjectPreparer
         try
         {
 
+            // Válvulas, llaves de escuadra y bombas de calor de Autodesk que ya tenga este proyecto o la plantilla: a la caché de
+            // este PC (fuera del repositorio), para cargarlas solas en los demás proyectos.
+            outcome.FittingsLog.AddRange(IsoPartFamilies.Harvest(doc));
+            outcome.FittingsLog.AddRange(IsoPartFamilies.Harvest(source));
             var typesBefore = TypeKeys(doc);
             var familiesBefore = FamilyNames(doc);
             var templatesBefore = ViewTemplateNames(doc);
@@ -244,6 +248,27 @@ public static class ProjectPreparer
                 }
                 return ids;
             }, source);
+
+            // 3b · Válvula de corte, llave de escuadra y bomba de calor para ISO-REV (de la caché de este PC o de la biblioteca).
+            using (var t = new Transaction(doc, "Preparar proyecto: válvulas y llaves"))
+            {
+                Quiet(t);
+                t.Start();
+                try
+                {
+                    FamilyLibrary? library = null;
+                    try { library = FamilyLibrary.Open(app.VersionNumber, Array.Empty<string>()); } catch { library = null; }
+                    var missing = new List<string>();
+                    outcome.FittingsLog.AddRange(IsoPartFamilies.EnsureLoaded(doc, library, missing));
+                    outcome.Problems.AddRange(missing);
+                    t.Commit();
+                }
+                catch (Exception ex)
+                {
+                    if (t.HasStarted() && !t.HasEnded()) t.RollBack();
+                    outcome.Problems.Add("No se pudieron cargar las válvulas y llaves: " + ex.Message);
+                }
+            }
 
             // 4 · Uniones de los tipos del proyecto que no las tengan (con lo que ya hay cargado, incluido lo copiado).
             using (var t = new Transaction(doc, "Preparar proyecto: uniones de los tipos"))

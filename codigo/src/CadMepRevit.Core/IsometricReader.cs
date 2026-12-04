@@ -17,7 +17,21 @@ public sealed record IsoPipe(string Layer, P3 Start, P3 End, double? DiameterMm,
 }
 
 /// <summary>Un aparato (o desagüe) rotulado en el isométrico: arriba de su bajada, con su Ø y su altura si las da el texto.</summary>
-public sealed record IsoFixture(string Name, P3 Point, double? DiameterMm, double? HeightMm, string Text, int Part = 0);
+public sealed record IsoFixture(string Name, P3 Point, double? DiameterMm, double? HeightMm, string Text, int Part = 0, string Layer = "");
+
+/// <summary>
+/// Una válvula de corte dibujada sobre un tubo (dos triángulos unidos por la punta): su punto 3D local, la dirección del
+/// tubo, el rótulo que la señala («VÁLVULAS DE CORTE BAÑO»), qué es (<paramref name="Kind"/>: general, baño, cocina,
+/// bomba de calor o vacío) y si está dentro de una caja (el cuadrado dibujado a su alrededor, <paramref name="BoxSideMm"/>).
+/// </summary>
+public sealed record IsoValve(string Label, string Kind, string Layer, P3 Point, P3 Axis, double? DiameterMm, bool OnHorizontal,
+    bool InBox = false, double BoxSideMm = 0);
+
+/// <summary>
+/// Un equipo dibujado en el isométrico (bomba de calor, termo…): su base (punto local en el suelo), su diámetro y su
+/// altura medidos en el dibujo; <paramref name="BaseAssumed"/> = la base se supone en el suelo.
+/// </summary>
+public sealed record IsoEquipment(string Name, string Text, P3 Base, double DiameterMm, double HeightMm, bool BaseAssumed);
 
 /// <summary>Una bajante (o montante) dibujada: XY local y, en Z, la llegada más baja de la red.</summary>
 public sealed record IsoStack(string Name, int Part, P3 Point, double? DiameterMm, bool PositionEstimated, double? HeightMm = null);
@@ -41,6 +55,10 @@ public sealed class IsoView
     public List<IsoFixture> Fixtures { get; } = new();
     public List<IsoStack> Stacks { get; } = new();
     public List<IsoPart> Parts { get; } = new();
+    /// <summary>Válvulas de corte dibujadas sobre la red, con su rótulo.</summary>
+    public List<IsoValve> Valves { get; } = new();
+    /// <summary>Equipos dibujados (bomba de calor…), para colocar su familia.</summary>
+    public List<IsoEquipment> Equipment { get; } = new();
     public bool HasStack => Stacks.Count > 0;
     /// <summary>Material leído de los rótulos («PVC», «PP», «COBRE»…), el más repetido.</summary>
     public string Material { get; internal set; } = "";
@@ -161,6 +179,10 @@ public static class IsometricReader
     /// <summary>Nombre de bajante o montante: «BF-1», «BP2», «M-1», «MT-3», «BAJANTE …», «MONTANTE …», «SHUNT …».</summary>
     private static readonly Regex StackName = new(@"(?<![A-Z0-9])(B[A-Z]{0,3}\s*-?\s*\d+|M[A-Z]{0,2}\s*-\s*\d+|BAJANTE[^Ø\d]*\d*|MONTANTE[^Ø\d]*\d*|SHUNT[^Ø\d]*\d*)", RegexOptions.IgnoreCase);
     private static readonly Regex Materials = new(@"(?<![A-Z])(PVC|PP|PPR|PE|PEX|PEAD|COBRE|CU|MULTICAPA|ACERO|FUNDICI[OÓ]N|HIERRO)(?![A-Z])", RegexOptions.IgnoreCase);
+    private static readonly Regex ValveLayer = new(@"VALVUL|VÁLVUL|LLAVE|VALVE", RegexOptions.IgnoreCase);
+    private static readonly Regex ValveText = new(@"V[AÁ]LVULA|LLAVE", RegexOptions.IgnoreCase);
+    private static readonly Regex EquipmentLayer = new(@"EQUIP|MAQUIN", RegexOptions.IgnoreCase);
+    private static readonly Regex EquipmentText = new(@"BOMBA\s+DE\s+CALOR|CALENTADOR|TERMO\b|ACUMULADOR|CALDERA|HEAT\s+PUMP|WATER\s+HEATER", RegexOptions.IgnoreCase);
     private static readonly Regex GravityWords = new(@"SANEAM|FECAL|PLUVIAL|RESIDUAL|DRENAJ|DESAG|BAJANTE|SEWER|DRAIN|SANITAR", RegexOptions.IgnoreCase);
 
     // ---------------------------------------------------------------- proyección
@@ -756,8 +778,14 @@ public static class IsometricReader
                     view.Notes.Add($"{f.Name}: el dibujo da el desagüe a {real[node]:0} mm; manda el texto (h = {h:0} mm).");
                 real[node] = h;
             }
-            view.Fixtures.Add(new IsoFixture(f.Name, Local(drawn[node], origin, k, real[node]), f.D, f.H, f.Text, partOf[node]));
+            view.Fixtures.Add(new IsoFixture(f.Name, Local(drawn[node], origin, k, real[node]), f.D, f.H, f.Text, partOf[node],
+                view.SeveralServices ? edges[adjacency[node][0]].Layer : view.Layer));
         }
+
+        // ---- 5c · Válvulas de corte (dos triángulos unidos por la punta, sobre un tubo), el rótulo que las señala y la caja
+        //      dibujada alrededor; equipos (bomba de calor…) rotulados con su directriz.
+        FindValvesAndEquipment(view, drawing, texts, labelSegments, edgeIds, edges, nodes, drawn, real, origin, k, textH, layerLength,
+            minX, minY, maxX, maxY, roots[mainPart]);
 
         // ---- 6 · Bajantes, partes y tramos (sin la bajante dibujada: su trozo de planta se añade al colocar).
         foreach (var s in stacks)
@@ -816,25 +844,37 @@ public static class IsometricReader
     {
         var outlets = view.Fixtures.Select(f => f.Point).ToList();
         bool IsOutlet(P3 p) => outlets.Any(o => o.DistanceTo(p) < 1);
-        double Lift(string layer) => ServiceGroup(layer) switch { 2 => gapMm, 3 => 2 * gapMm, _ => 0 };
-        bool sameHeight = view.Pipes.Where(p => ServiceGroup(p.Layer) == 1 && !p.IsVertical).Select(p => Math.Round(p.Start.Z / 10))
-            .Intersect(view.Pipes.Where(p => ServiceGroup(p.Layer) >= 2 && !p.IsVertical).Select(p => Math.Round(p.Start.Z / 10))).Any();
+        // Altura de los horizontales de cada instalación (la de más longitud).
+        double? LevelOf(int group) => view.Pipes.Where(p => ServiceGroup(p.Layer) == group && !p.IsVertical)
+            .GroupBy(p => Math.Round(p.Start.Z / 10) * 10).OrderByDescending(g => g.Sum(p => p.Length)).Select(g => (double?)g.Key).FirstOrDefault();
+        var shift = new Dictionary<int, double>();
+        var before = new Dictionary<int, double>();
+        if (LevelOf(1) is double cold)
+            foreach (int group in new[] { 2, 3 })
+                if (LevelOf(group) is double level && level < cold + (group - 1) * gapMm - 1)
+                {
+                    shift[group] = cold + (group - 1) * gapMm - level;
+                    before[group] = level;
+                }
         int moved = 0;
-        if (sameHeight)
-            for (int i = 0; i < view.Pipes.Count; i++)
-            {
-                var p = view.Pipes[i];
-                double up = Lift(p.Layer);
-                if (up == 0) continue;
-                var a = IsOutlet(p.Start) ? p.Start : new P3(p.Start.X, p.Start.Y, p.Start.Z + up);
-                var b = IsOutlet(p.End) ? p.End : new P3(p.End.X, p.End.Y, p.End.Z + up);
-                view.Pipes[i] = p with { Start = a, End = b };
-                moved++;
-            }
-        if (moved > 0)
-            view.Notes.Add($"Agua fría y caliente dibujadas a la misma altura: la caliente va {gapMm:0} mm por encima de la fría" +
-                           (view.Pipes.Any(p => ServiceGroup(p.Layer) == 3) ? $" y el retorno {2 * gapMm:0} mm" : "") +
-                           " (eje a eje), para que no se toquen; las tomas siguen a la altura del rótulo.");
+        for (int i = 0; i < view.Pipes.Count; i++)
+        {
+            var p = view.Pipes[i];
+            if (!shift.TryGetValue(ServiceGroup(p.Layer), out double up)) continue;
+            var a = IsOutlet(p.Start) ? p.Start : new P3(p.Start.X, p.Start.Y, p.Start.Z + up);
+            var b = IsOutlet(p.End) ? p.End : new P3(p.End.X, p.End.Y, p.End.Z + up);
+            view.Pipes[i] = p with { Start = a, End = b };
+            moved++;
+        }
+        // Las válvulas de los horizontales suben con su tubo (las de las bajadas siguen en su bajada).
+        for (int i = 0; i < view.Valves.Count; i++)
+            if (view.Valves[i].OnHorizontal && shift.TryGetValue(ServiceGroup(view.Valves[i].Layer), out double up))
+                view.Valves[i] = view.Valves[i] with { Point = new P3(view.Valves[i].Point.X, view.Valves[i].Point.Y, view.Valves[i].Point.Z + up) };
+        if (moved > 0 && LevelOf(1) is double c0)
+            view.Notes.Add($"Agua caliente por encima de la fría (como pide el CTE): la fría va a {c0:0} mm y la caliente, que el dibujo daba a " +
+                           $"{before.GetValueOrDefault(2, c0):0} mm, pasa a {c0 + gapMm:0} mm" +
+                           (shift.ContainsKey(3) ? $" (el retorno a {c0 + 2 * gapMm:0} mm)" : "") +
+                           $": {gapMm:0} mm entre ejes. Las tomas siguen a la altura del rótulo.");
         // Comprobación de choques entre instalaciones distintas.
         view.Clashes.Clear();
         for (int i = 0; i < view.Pipes.Count; i++)
@@ -884,6 +924,133 @@ public static class IsometricReader
         PipeService.Recirculation => 3,
         _ => 0
     };
+
+    /// <summary>Qué válvula es por su rótulo: general, baño, cocina, bomba de calor (o vacío).</summary>
+    public static string ValveKind(string text)
+    {
+        string n = PipeNetworks.Normalize(text ?? "");
+        if (n.Contains("GENERAL")) return "general";
+        if (Regex.IsMatch(n, "BOMBA|CALOR|TERMO|CALENTADOR|ACUMULADOR")) return "bomba de calor";
+        if (Regex.IsMatch(n, "BANO|ASEO|LAVABO|DUCHA")) return "baño";
+        if (Regex.IsMatch(n, "COCINA|FREGADERO")) return "cocina";
+        return "";
+    }
+
+    private static void FindValvesAndEquipment(IsoView view, CadDrawing drawing, List<CadText> texts, List<CadSegment> labelSegments,
+        List<int> edgeIds, List<Edge> edges, List<(double X, double Y)> nodes, Dictionary<int, P3> drawn, Dictionary<int, double> real,
+        P3 origin, double k, double textH, Dictionary<string, double> layerLength, double minX, double minY, double maxX, double maxY, int mainRoot)
+    {
+        double margin = 1500 / k;
+        bool InView(double x, double y) => x >= minX - margin && x <= maxX + margin && y >= minY - margin && y <= maxY + margin;
+        var triangles = drawing.SolidTriangles.Where(t => InView(t.A.X, t.A.Y)).ToList();
+        var valveSegments = drawing.Segments.Where(s => ValveLayer.IsMatch(s.Layer) && InView(s.Start.X, s.Start.Y)).ToList();
+        var lines = triangles.SelectMany(t => new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) })
+            .Concat(valveSegments.Select(s => (s.Start, s.End)))
+            .Select(l => (new P3(l.Item1.X, l.Item1.Y, 0), new P3(l.Item2.X, l.Item2.Y, 0)))
+            .Where(l => l.Item1.DistanceTo(l.Item2) > 1e-9).ToList();
+        var found = new List<(IsoValve Valve, (double X, double Y) Paper)>();
+        var usable = edgeIds.Where(e => !edges[e].Stack && drawn.ContainsKey(edges[e].A) && drawn.ContainsKey(edges[e].B) &&
+                                        real.ContainsKey(edges[e].A) && real.ContainsKey(edges[e].B)).ToList();
+        foreach (var (center, _, size) in WaterInlets.FindBowties(lines, 20 / k, 400 / k))
+        {
+            var c = (center.X, center.Y);
+            // La instalación la dice el relleno (triángulos de la capa del tubo); si no, el tubo más cercano.
+            string? filled = triangles.Where(t => layerLength.ContainsKey(t.Layer))
+                .Select(t => (t.Layer, D: new[] { t.A, t.B, t.C }.Min(q => Dist((q.X, q.Y), c)))).Where(x => x.D <= size)
+                .OrderBy(x => x.D).Select(x => x.Layer).FirstOrDefault();
+            // Si hay un tubo de la capa del relleno bajo la válvula, es ese (fría y caliente van muy juntas en el papel).
+            var sameLayer = usable.Where(e => edges[e].Layer == filled && SegmentDistance(c, nodes[edges[e].A], nodes[edges[e].B]) <= size * 0.6).ToList();
+            int best = (sameLayer.Count > 0 ? sameLayer : usable).OrderBy(e => SegmentDistance(c, nodes[edges[e].A], nodes[edges[e].B]))
+                .DefaultIfEmpty(-1).First();
+            if (best < 0 || SegmentDistance(c, nodes[edges[best].A], nodes[edges[best].B]) > size * 0.6)
+            {
+                view.Notes.Add($"Válvula dibujada en ({c.X:0}, {c.Y:0}) que no está sobre ningún tubo de la red: no se coloca.");
+                continue;
+            }
+            var ed = edges[best];
+            double t = Math.Max(0, Math.Min(1, Param(c, nodes[ed.A], nodes[ed.B])));
+            var point = drawn[ed.A] + (drawn[ed.B] - drawn[ed.A]) * t;
+            double z = real[ed.A] + (real[ed.B] - real[ed.A]) * t;
+            var axis = (Local(drawn[ed.B], origin, k, real[ed.B]) - Local(drawn[ed.A], origin, k, real[ed.A])).Normalized();
+            found.Add((new IsoValve("Válvula de corte", "", view.SeveralServices ? ed.Layer : view.Layer, Local(point, origin, k, z), axis,
+                ed.Diameter, ed.Direction != "vertical"), c));
+        }
+        // Rótulos («VÁLVULAS DE CORTE BAÑO», «LLAVE DE CORTE GENERAL AFS»): a las válvulas junto al final de su directriz, una por instalación.
+        var labelled = new HashSet<int>();
+        // La segunda línea del rótulo («BOMBA DE CALOR AFS / ACS» bajo «VÁLVULAS DE CORTE») forma parte de él.
+        CadText? Below(CadText t) => texts.Where(o => o != t && Math.Abs(o.Position.X - t.Position.X) < 6 * textH &&
+                                                      o.Position.Y < t.Position.Y && t.Position.Y - o.Position.Y < 2.5 * textH)
+            .OrderBy(o => t.Position.Y - o.Position.Y).FirstOrDefault();
+        var continuation = new HashSet<CadText>();
+        foreach (var t in texts.Where(t => ValveText.IsMatch(t.Value)))
+        {
+            var below = Below(t);
+            if (below is not null) continuation.Add(below);
+            string full = below is null ? t.Value : t.Value + " " + below.Value;
+            var end = LeaderTarget(t, labelSegments, textH, k) ?? (t.Center.X, t.Center.Y);
+            // Solo las instalaciones que nombra («… GENERAL AFS»: solo la fría); la segunda, junto a la primera.
+            var named = Regex.Matches(PipeNetworks.Normalize(full), @"[A-Z]{2,4}").Cast<Match>().Select(m => ServiceGroup(m.Value)).Where(g => g > 0).ToHashSet();
+            var near = found.Select((f, i) => (f, i)).Where(x => !labelled.Contains(x.i) && Dist(x.f.Paper, end) * k <= 1000 &&
+                                                                (named.Count == 0 || named.Contains(ServiceGroup(x.f.Valve.Layer))))
+                .OrderBy(x => Dist(x.f.Paper, end)).ToList();
+            var chosen = near.GroupBy(x => x.f.Valve.Layer).Select(g => g.First()).ToList();
+            if (chosen.Count > 1) chosen = chosen.Where(x => Dist(x.f.Paper, chosen[0].f.Paper) * k <= 500).ToList();
+            foreach (var x in chosen)
+            {
+                found[x.i] = (x.f.Valve with { Label = Clean(full), Kind = ValveKind(full) }, x.f.Paper);
+                labelled.Add(x.i);
+            }
+        }
+        // Caja: un cuadrado de la capa de válvulas alrededor de la válvula («en caja empotrada»), sea una polilínea o cuatro
+        // líneas: una línea horizontal arriba y otra abajo, y una vertical a cada lado, a la misma distancia.
+        var square = valveSegments.Where(sg => Dist((sg.Start.X, sg.Start.Y), (sg.End.X, sg.End.Y)) * k is >= 80 and <= 800).ToList();
+        bool Horizontal(CadSegment sg) => Math.Abs(sg.End.Y - sg.Start.Y) * 50 < Math.Abs(sg.End.X - sg.Start.X);
+        bool Vertical(CadSegment sg) => Math.Abs(sg.End.X - sg.Start.X) * 50 < Math.Abs(sg.End.Y - sg.Start.Y);
+        for (int i = 0; i < found.Count; i++)
+        {
+            var c = found[i].Paper;
+            var above = square.Where(sg => Horizontal(sg) && sg.Start.Y > c.Y && Math.Min(sg.Start.X, sg.End.X) < c.X && Math.Max(sg.Start.X, sg.End.X) > c.X)
+                .Select(sg => sg.Start.Y - c.Y).DefaultIfEmpty(double.NaN).Min();
+            var under = square.Where(sg => Horizontal(sg) && sg.Start.Y < c.Y && Math.Min(sg.Start.X, sg.End.X) < c.X && Math.Max(sg.Start.X, sg.End.X) > c.X)
+                .Select(sg => c.Y - sg.Start.Y).DefaultIfEmpty(double.NaN).Min();
+            var right = square.Where(sg => Vertical(sg) && sg.Start.X > c.X && Math.Min(sg.Start.Y, sg.End.Y) < c.Y && Math.Max(sg.Start.Y, sg.End.Y) > c.Y)
+                .Select(sg => sg.Start.X - c.X).DefaultIfEmpty(double.NaN).Min();
+            var left = square.Where(sg => Vertical(sg) && sg.Start.X < c.X && Math.Min(sg.Start.Y, sg.End.Y) < c.Y && Math.Max(sg.Start.Y, sg.End.Y) > c.Y)
+                .Select(sg => c.X - sg.Start.X).DefaultIfEmpty(double.NaN).Min();
+            if (double.IsNaN(above) || double.IsNaN(under) || double.IsNaN(right) || double.IsNaN(left)) continue;
+            double w = (left + right) * k, h = (above + under) * k;
+            if (w < 80 || w > 800 || Math.Abs(w - h) > 0.2 * w) continue;
+            found[i] = (found[i].Valve with { InBox = true, BoxSideMm = Math.Round(Math.Max(w, h)) }, c);
+        }
+        view.Valves.AddRange(found.Select(f => f.Valve));
+        if (found.Count > 0)
+            view.Notes.Add($"{found.Count} válvulas de corte dibujadas sobre la red ({string.Join(", ", found.GroupBy(f => f.Valve.Label).Select(g => $"{g.Count()} «{g.Key}»"))}).");
+
+        // Equipos: un rótulo («BOMBA DE CALOR») con su directriz hasta un dibujo de la capa de equipos; el cilindro da su
+        // diámetro (ancho de la elipse = r·√6 en isométrico) y su altura (las verticales). La base se supone en el suelo.
+        var equipmentSegments = drawing.Segments.Where(s => EquipmentLayer.IsMatch(s.Layer) && InView(s.Start.X, s.Start.Y)).ToList();
+        foreach (var t in texts.Where(t => EquipmentText.IsMatch(t.Value) && !ValveText.IsMatch(t.Value) && !continuation.Contains(t)))
+        {
+            if (equipmentSegments.Count == 0 || LeaderTarget(t, labelSegments, textH, k) is not { } end) continue;
+            var nearest = equipmentSegments.OrderBy(s => SegmentDistance(end, (s.Start.X, s.Start.Y), (s.End.X, s.End.Y))).First();
+            if (SegmentDistance(end, (nearest.Start.X, nearest.Start.Y), (nearest.End.X, nearest.End.Y)) * k > 300) continue;
+            var cluster = equipmentSegments.Where(s => s.Layer == nearest.Layer &&
+                                                       Dist((s.Start.X, s.Start.Y), end) * k <= 2500 && Dist((s.End.X, s.End.Y), end) * k <= 2500).ToList();
+            double x0 = cluster.Min(s => Math.Min(s.Start.X, s.End.X)), x1 = cluster.Max(s => Math.Max(s.Start.X, s.End.X));
+            double y0 = cluster.Min(s => Math.Min(s.Start.Y, s.End.Y)), y1 = cluster.Max(s => Math.Max(s.Start.Y, s.End.Y));
+            double diameter = 2 * (x1 - x0) * k / Math.Sqrt(6);
+            double verticals = cluster.Where(s => Math.Abs(s.End.X - s.Start.X) * 20 < Math.Abs(s.End.Y - s.Start.Y))
+                .Select(s => Math.Abs(s.End.Y - s.Start.Y) * k).DefaultIfEmpty(0).Max();
+            double height = verticals > 0 ? verticals : (y1 - y0) * k - 0.7071 * diameter;
+            var bottom = ((x0 + x1) / 2, y0 + 0.7071 * diameter / 2 / k);
+            // Base en el suelo (cota 0): su punto del papel, a la altura relativa a la llegada principal.
+            var basePoint = Local(Lift(bottom.Item1, bottom.Item2, (0 - real[mainRoot]) / k), origin, k, 0);
+            string name = Clean(t.Value);
+            if (view.Equipment.Any(q => q.Base.DistanceTo(basePoint) < 300)) continue;   // el mismo equipo con dos rótulos
+            view.Equipment.Add(new IsoEquipment(name, name, basePoint, Math.Round(diameter / 10) * 10, Math.Round(height / 10) * 10, true));
+            view.Assumed.Add($"{name}: Ø{diameter:0} mm y {height:0} mm de alto medidos en el dibujo, con la base en el suelo (SUPUESTO).");
+        }
+    }
 
     /// <summary>Punto del isométrico en el sistema local: XY respecto a la bajante (mm) y la cota real.</summary>
     private static P3 Local(P3 drawn, P3 origin, double k, double zMm) => new((drawn.X - origin.X) * k, (drawn.Y - origin.Y) * k, zMm);

@@ -125,6 +125,44 @@ No se pide clic ni se usa el giro inicial. La red queda seleccionada para moverl
 - Un TransactionGroup. Lo creado queda seleccionado, con Ctrl + rueda para girar. Informe en `ultimo_informe_isometrico_electricidad.txt`.
 - No se modelan tubos ni canalizaciones: el isométrico no los dibuja.
 
+## 4b. Válvulas, llaves de escuadra y bomba de calor (04-12-2026)
+
+Decisiones del usuario:
+- Familias de Autodesk, cargadas solas en «Preparar proyecto», sin nada en el repositorio.
+- La misma válvula para todas, porque Autodesk no tiene una distinta por uso.
+- La caja empotrada sí se modela.
+- Válvulas y bomba de calor sí se colocan.
+- Las válvulas cortan la tubería y se conectan.
+- Llave de escuadra en cada toma, con la salida perpendicular al muro más cercano y hacia la estancia; la tubería acaba en ella.
+
+**Lectura** (`IsometricReader.FindValvesAndEquipment`):
+- **Válvulas.** Cada válvula es un lazo de `WaterInlets.FindBowties`: triángulos rellenos (SOLID) de la capa del tubo más el contorno de la capa de válvulas.
+  - El relleno dice si es de fría o de caliente. El tubo bajo el vértice da el punto 3D (interpolado en el tramo del papel), la dirección y el Ø.
+  - El rótulo con directriz (y su segunda línea) da el nombre y el uso (`ValveKind`: general, baño, cocina, bomba de calor). Se asigna solo a las instalaciones que nombra («… GENERAL AFS» solo a la fría); la segunda válvula de una pareja tiene que estar a ≤ 500 mm de la primera.
+- **Caja.** Una línea horizontal arriba y otra abajo y una vertical a cada lado, en la capa de válvulas, alrededor de la válvula (sea una polilínea o cuatro líneas).
+- **Bomba de calor.** Un rótulo con directriz hasta la capa de equipos. Diámetro = 2·ancho/√6 (elipse isométrica). Altura = sus verticales. Base en el suelo (SUPUESTO).
+- **Tomas.** `IsoFixture.Layer` dice de qué instalación es cada una.
+- **Agua caliente por encima de la fría** (CTE). Si los horizontales de caliente quedan a menos de 100 mm por encima de los de fría, suben hasta 100 mm (el retorno, 200 mm), con sus válvulas de los horizontales. Las tomas no se mueven.
+- **Con los tres isométricos reales**: 7 válvulas por vivienda (general en caja, baño ×2, cocina ×2, bomba de calor ×2), en el mismo punto que los bloques de válvula del plano de fontanería (0–12 cm), 11 tomas y 1 bomba de calor. Las tres quedan con 0 choques.
+
+**Familias** (`Revit/IsoPartFamilies.cs`):
+- La API de Revit no puede descargar del catálogo de Autodesk de la nube; solo carga .rfa en disco.
+- Se buscan por palabras del nombre (válvula de bola o esfera o corte, sin retención, seguridad, mariposa…; válvula de ángulo o llave de escuadra; bomba de calor, calentador, termo, acumulador), por este orden:
+  1. en el proyecto;
+  2. en la caché `%APPDATA%\CadMepRevit\familias_autodesk`;
+  3. en la biblioteca.
+- `Harvest` (sin transacción abierta) guarda en la caché las que tenga cada proyecto o la plantilla. Basta con cargarlas una vez desde Insertar › Cargar familia de Autodesk.
+- «Preparar proyecto» guarda en la caché, carga lo que falte y, si no hay, dice cómo conseguirlo.
+
+**Colocación** (`Revit/IsoPartsPlacer.cs`, `MepBuilder.IsoParts.cs`), después de la tubería de cada nivel, en su transacción dentro del mismo grupo:
+- **Válvula**: `InsertAccessory` de CAD-REV (orientar, ajustar al Ø, cortar, conectar); si no se puede, queda suelta y el informe lo dice.
+- **Caja**: DirectShape de modelo genérico de lado × lado × 100 mm, con el frente al muro o perpendicular al tubo.
+- **Llave de escuadra**:
+  - el conector vertical de la familia, hacia la tubería;
+  - el otro, girado hacia la normal del muro más cercano (≤ 700 mm, también de la arquitectura vinculada);
+  - se ajusta al Ø y se conecta al final de la bajada.
+- **Bomba de calor**: la familia, en su base sobre el nivel; si no hay, un cilindro genérico con las medidas del dibujo. No se conecta, porque sus conectores no coinciden con los tubos.
+
 ## 5. Pruebas
 
 `tests/CadMepRevit.Tests/IsoCoordinatesTests.cs` añade 24 comprobaciones. Escribe tres dibujos sintéticos:
@@ -142,15 +180,16 @@ No se pide clic ni se usa el giro inicial. La red queda seleccionada para moverl
 - **`isometrico_electricidad.dxf`**: rejilla con marcas.
   - TC, IC, PL, HORNO, IX y cuadro, cada uno en sus coordenadas, con su altura y su circuito.
 
+- **Fontanería** (`isometrico_fontaneria.dxf`, con rejilla): la llave general de la fría en su caja; la pareja de cocina, fría a 2300 y caliente a 2400, en sus coordenadas con su rótulo; la bomba de calor de Ø600 × 1500 en su sitio; cada toma con su instalación.
 - **Encaje por puntos**: 40 mecanismos girados 58,4° y desplazados, con ±6 cm de error, 10 que faltan y 12 bloques de más: se halla el giro (±0,5°) y el desplazamiento (±15 cm); con puntos sin relación no se acepta ningún encaje.
 
 Resultados:
-- 641 comprobaciones superadas, 0 fallidas.
+- 645 comprobaciones superadas, 0 fallidas (04-12-2026).
 - Comparación de planes con los planos de planta de las tres viviendas (saneamiento, fontanería, electricidad): ninguna diferencia antes/después. Las 6 «discrepancias» son la regla fija de «todas las válvulas y rejillas asociadas», que no cumplen los planos de electricidad (válvula y rejilla sueltas, igual antes).
 
 ## 6. Pendiente
 
-- Probar dentro de Revit:
+- Probar dentro de Revit: válvulas cortando la tubería, caja, llaves de escuadra orientadas al muro y conectadas, bomba de calor, caché de familias de Autodesk;
   - colocación por coordenadas (con y sin plano vinculado);
   - agua fría y caliente con sus sistemas;
   - Electricidad: familias, caras de muro de la arquitectura vinculada, parámetros.

@@ -185,6 +185,48 @@ public static class IsoCoordinatesTests
         s.Text("FONT_TEXTOS", "LAVADORA", (hot2.U - 600, hot2.V - 210));
         var mc = P(0.8, 0, 2300); s.Text("FONT_TEXTOS", "AFS Ø25", (mc.U - 60, mc.V - 90));
         var mh = P(0.8, 0.15, 2300); s.Text("FONT_TEXTOS", "ACS Ø25", (mh.U - 60, mh.V + 60));
+        // Válvulas: general en la fría (con su caja) y una pareja de cocina (fría y caliente), con sus rótulos y directrices.
+        void Valve(string layer, double x, double y, double z)
+        {
+            var c = P(x, y, z);
+            var a = P(x + 0.05, y, z);
+            double ux = a.U - c.U, uy = a.V - c.V, l = Math.Sqrt(ux * ux + uy * uy);
+            ux /= l; uy /= l;
+            double nx = -uy, ny = ux;
+            foreach (int sign in new[] { 1, -1 })
+            {
+                var b1 = (c.U + sign * ux * 32 + nx * 28, c.V + sign * uy * 32 + ny * 28);
+                var b2 = (c.U + sign * ux * 32 - nx * 28, c.V + sign * uy * 32 - ny * 28);
+                s.Doc.Entities.Add(new Solid { Layer = s.L(layer), FirstCorner = new XYZ(c.U, c.V, 0), SecondCorner = new XYZ(b1.Item1, b1.Item2, 0),
+                                               ThirdCorner = new XYZ(b2.Item1, b2.Item2, 0), FourthCorner = new XYZ(b2.Item1, b2.Item2, 0) });
+                s.Line("FONT_VALVULAS", c, b1); s.Line("FONT_VALVULAS", b1, b2); s.Line("FONT_VALVULAS", b2, c);
+            }
+        }
+        Valve("FONTANERIA AFS", 0.4, 0, 2300);
+        var g = P(0.4, 0, 2300);
+        s.Line("FONT_VALVULAS", (g.U - 95, g.V - 95), (g.U + 95, g.V - 95)); s.Line("FONT_VALVULAS", (g.U + 95, g.V - 95), (g.U + 95, g.V + 95));
+        s.Line("FONT_VALVULAS", (g.U + 95, g.V + 95), (g.U - 95, g.V + 95)); s.Line("FONT_VALVULAS", (g.U - 95, g.V + 95), (g.U - 95, g.V - 95));
+        s.Line("FONT_TEXTOS", (g.U - 95, g.V + 95), (g.U - 600, g.V + 600));
+        s.Text("FONT_TEXTOS", "LLAVE DE CORTE GENERAL AFS", (g.U - 600, g.V + 600));
+        s.Text("FONT_TEXTOS", "en caja empotrada (entrada)", (g.U - 600, g.V + 530));
+        Valve("FONTANERIA AFS", 1.1, 0, 2300);
+        Valve("FONTANERIA ACS", 1.1, 0.15, 2300);
+        var kv = P(1.1, 0.15, 2300);
+        s.Line("FONT_TEXTOS", kv, (kv.U + 300, kv.V + 700));
+        s.Text("FONT_TEXTOS", "VÁLVULAS DE CORTE COCINA", (kv.U + 300, kv.V + 700));
+        s.Text("FONT_TEXTOS", "AFS / ACS", (kv.U + 300, kv.V + 630));
+        // Bomba de calor: cilindro de Ø600 y 1500 de alto con la base en el suelo, en la planta (2, -1,5).
+        for (int i = 0; i < 36; i++)
+            foreach (double z in new[] { 0.0, 1500 })
+            {
+                double a1 = i * Math.PI / 18, a2 = (i + 1) * Math.PI / 18;
+                s.Line("FONT_EQUIPOS", P(2 + 0.3 * Math.Cos(a1), -1.5 + 0.3 * Math.Sin(a1), z), P(2 + 0.3 * Math.Cos(a2), -1.5 + 0.3 * Math.Sin(a2), z));
+            }
+        var left = P(2 - 0.212, -1.5 + 0.212, 0); var right = P(2 + 0.212, -1.5 - 0.212, 0);
+        s.Line("FONT_EQUIPOS", left, (left.U, left.V + 1500)); s.Line("FONT_EQUIPOS", right, (right.U, right.V + 1500));
+        s.Line("FONT_TEXTOS", (left.U, left.V + 700), (left.U - 700, left.V + 400));
+        s.Text("FONT_TEXTOS", "BOMBA DE CALOR", (left.U - 700, left.V + 400));
+        Grid(s, "FONT_COORDENADAS", at, 0, o, -1, 4, -3, 2, ticks: false);
         s.Text("FONT_TEXTOS", "ISOMÉTRICO DE FONTANERÍA - COCINA", (at.U - 1000, at.V - 2500), 100);
         var file = s.Save(folder, "isometrico_fontaneria.dxf");
 
@@ -208,6 +250,22 @@ public static class IsoCoordinatesTests
         check(coldPipes.Where(p => !p.IsVertical).All(p => p.DiameterMm == 25) && hotPipes.Any(p => !p.IsVertical && p.DiameterMm == 25),
             "ISO-REV agua: «AFS Ø25» va a la fría y «ACS Ø25» a la caliente aunque estén juntas");
         check(v.Clashes.Count == 0, $"ISO-REV agua: el ramal de caliente que cruzaba la fría ya no choca ({v.Clashes.Count} choques)");
+        var general = v.Valves.FirstOrDefault(x => x.Kind == "general");
+        var kitchen = v.Valves.Where(x => x.Kind == "cocina").ToList();
+        bool InPlan(P3 p, double x, double y) => v.PlanPoint(p.X, p.Y) is { } q && Math.Abs(q.X - x) < 5 && Math.Abs(q.Y - y) < 5;
+        check(v.Valves.Count == 3 && general is { Layer: "FONTANERIA AFS", InBox: true } && InPlan(general.Point, 400, 0) && Math.Abs(general.Point.Z - 2300) < 1 &&
+              general.BoxSideMm > 150 && general.BoxSideMm < 230,
+            $"ISO-REV válvulas: la llave general de la fría, en su caja empotrada, en su punto del tubo ({string.Join("; ", v.Valves.Select(x => $"{x.Kind} {x.Layer} {x.Point} caja={x.InBox} {x.BoxSideMm}"))})");
+        check(kitchen.Count == 2 && kitchen.Any(x => x.Layer == "FONTANERIA AFS" && Math.Abs(x.Point.Z - 2300) < 1) &&
+              kitchen.Any(x => x.Layer == "FONTANERIA ACS" && Math.Abs(x.Point.Z - 2400) < 1 && InPlan(x.Point, 1100, 150)) &&
+              kitchen.Any(x => x.Layer == "FONTANERIA AFS" && InPlan(x.Point, 1100, 0)) && kitchen.All(x => x.Label.Contains("COCINA")),
+            "ISO-REV válvulas: la pareja de cocina, una en la fría y otra en la caliente (que sube con su tubo a 2400), con su rótulo");
+        var pump = v.Equipment.FirstOrDefault();
+        check(v.Equipment.Count == 1 && pump is not null && Math.Abs(pump.DiameterMm - 600) <= 20 && Math.Abs(pump.HeightMm - 1500) <= 20 &&
+              v.PlanPoint(pump.Base.X, pump.Base.Y) is { } pb && Math.Abs(pb.X - 2000) < 30 && Math.Abs(pb.Y + 1500) < 30 && Math.Abs(pump.Base.Z) < 1,
+            $"ISO-REV equipos: la bomba de calor de Ø600 y 1500 de alto en su sitio, sobre el suelo ({pump?.Base}, Ø{pump?.DiameterMm}, {pump?.HeightMm})");
+        check(v.Fixtures.Where(f => f.Name == "LAVABO").Select(f => f.Layer).OrderBy(l => l).SequenceEqual(new[] { "FONTANERIA ACS", "FONTANERIA AFS" }),
+            "ISO-REV agua: cada toma sabe de qué instalación es (para su llave de escuadra)");
         check(IsometricReader.DiametersByService("AFS Ø16 / ACS Ø20  h=0,55 m") is { Count: 2 } ds && ds[0] == (PipeService.Cold, 16) && ds[1] == (PipeService.Hot, 20),
             "ISO-REV agua: «AFS Ø16 / ACS Ø20» da el Ø de cada instalación");
     }

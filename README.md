@@ -14,6 +14,7 @@ Add-in for **Autodesk Revit 2023, 2024, 2025, 2026 and 2027** that adds a single
 |---|---|---|
 | Proyecto | — | Prepare project (fills an existing project with whatever it is missing from the Sistemas template, never overwriting anything) |
 | CAD-REV | CAD-REV | Pipes · Ducts · Cable trays · Lighting · Equipment & fire protection (from DWG/DXF to Revit) |
+| ISO-REV | ISO-REV | Pipes · Ducts · Electrical (from a CAD isometric drawing to Revit in 3D, with sizes, slopes and heights from its texts) |
 | Instalaciones | Salas técnicas | Water meters · Electrical · Fire protection · Plumbing |
 | Instalaciones | Fontanería | Plumbing shaft · RITE pipe insulation · Wet-room valves |
 | Etiquetado | Etiquetado | Tag selected pipes · ducts · cable trays · families · lighting fixtures |

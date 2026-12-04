@@ -12,6 +12,7 @@ Está pensado para técnicos de instalaciones (fontanería, saneamiento, climati
 |---|---|---|---|
 | Proyecto | — | Preparar proyecto | `src/RevitAutomation/Commands/Proyecto/PrepararProyectoCommand.cs` → `src/CadMepRevit/Revit/ProjectPreparer.cs` |
 | CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit` |
+| ISO-REV | ISO-REV | Tuberías · Conductos · Electricidad (desde isométricos) | `src/RevitAutomation/Commands/CadRevCommands.cs` → `src/CadMepRevit/Commands/IsometricCommand.cs`, `IsoElectricCommand.cs` |
 | Instalaciones | Salas técnicas | 1 · Contadores de agua · 2 · Electricidad · 3 · PCI · 4 · Fontanería | `Commands/SalasTecnicas` |
 | Instalaciones | Fontanería | Patinillo de fontanería · Aislamiento RITE · Llaves de local húmedo | `Commands/Patinillo`, `Commands/Aislamiento`, `Commands/LlavesLocalHumedo` |
 | Etiquetado | Etiquetado | Tuberías · Conductos · Bandejas · Familias · Luminarias (seleccionadas) | `Commands/PipeTagging` |

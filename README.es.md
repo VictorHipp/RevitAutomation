@@ -12,6 +12,7 @@ Complemento para **Autodesk Revit 2023, 2024, 2025, 2026 y 2027** que añade una
 |---|---|---|
 | Proyecto | — | Preparar proyecto (completa un proyecto ya iniciado con lo que le falte de la plantilla Sistemas, sin sobrescribir nada) |
 | CAD-REV | CAD-REV | Tuberías · Conductos · Bandejas · Luminarias · Equipos y PCI (del plano DWG/DXF a Revit) |
+| ISO-REV | ISO-REV | Tuberías · Conductos · Electricidad (del isométrico CAD a Revit en 3D, con medidas, pendientes y alturas de sus textos) |
 | Instalaciones | Salas técnicas | Contadores de agua · Electricidad · PCI · Fontanería |
 | Instalaciones | Fontanería | Patinillo de fontanería · Aislamiento RITE · Llaves de local húmedo |
 | Etiquetado | Etiquetado | Tuberías · Conductos · Bandejas · Familias · Luminarias (seleccionadas) |
